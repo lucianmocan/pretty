@@ -162,6 +162,11 @@ function setTextFields(map: Y.Map<unknown>, props: TextBlockProps) {
   map.set('textLineHeight', props.textLineHeight)
   map.set('textLetterSpacing', props.textLetterSpacing)
   map.set('textColor', props.textColor)
+  map.set('background', props.background)
+  map.set('radius', props.radius)
+  map.set('borderColor', props.borderColor)
+  map.set('borderWidth', props.borderWidth)
+  map.set('padding', props.padding)
 }
 
 function setImageFields(map: Y.Map<unknown>, props: ImageBlockProps) {
@@ -287,6 +292,11 @@ function buildYNode(plain: LayoutNode): Y.Map<unknown> {
       textLineHeight: plain.textLineHeight ?? DEFAULT_TEXT_BLOCK_PROPS.textLineHeight,
       textLetterSpacing: plain.textLetterSpacing ?? DEFAULT_TEXT_BLOCK_PROPS.textLetterSpacing,
       textColor: plain.textColor ?? DEFAULT_TEXT_BLOCK_PROPS.textColor,
+      background: plain.background ?? DEFAULT_TEXT_BLOCK_PROPS.background,
+      radius: plain.radius ?? DEFAULT_TEXT_BLOCK_PROPS.radius,
+      borderColor: plain.borderColor ?? DEFAULT_TEXT_BLOCK_PROPS.borderColor,
+      borderWidth: plain.borderWidth ?? DEFAULT_TEXT_BLOCK_PROPS.borderWidth,
+      padding: plain.padding ?? DEFAULT_TEXT_BLOCK_PROPS.padding,
     })
   } else if (plain.kind === 'image') {
     setImageFields(map, {

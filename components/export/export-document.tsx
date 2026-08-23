@@ -9,6 +9,7 @@ import {
   frameInnerStyle,
   frameOuterStyle,
   outerBoxStyle,
+  textBlockDecorationStyle,
 } from '@/lib/layout/frame-style'
 import type { ChildLayout, LayoutNode } from '@/lib/layout/types'
 import {
@@ -145,9 +146,12 @@ function renderNode(
       <div
         key={node.id}
         className={['scripture-leaf', ...autoSizeClasses(node)].join(' ')}
-        style={{ ...outerBoxStyle(node), ...positionStyle }}
+        style={{ ...outerBoxStyle(node), ...textBlockDecorationStyle(node), ...positionStyle }}
       >
-        <div className="scripture-leaf-content" style={contentOverflowStyle(node, 'clip')}>
+        <div
+          className="scripture-leaf-content"
+          style={{ ...contentOverflowStyle(node, 'clip'), ...(node.padding && { padding: node.padding }) }}
+        >
           <div
             className="scripture-text-editor"
             style={textBlockStyle({

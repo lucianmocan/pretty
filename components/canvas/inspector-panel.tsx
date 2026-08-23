@@ -2509,6 +2509,89 @@ export function InspectorPanel({
               )}
             />
           </div>
+
+          <Separator />
+          <div className="scripture-inspector-section">
+            <h3>Background &amp; border</h3>
+            <div className="scripture-inspector-row">
+              <Label>Background</Label>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={node.background == null}
+                  onClick={() => updateTextProps(doc, node.id, { background: null })}
+                >
+                  Reset
+                </Button>
+                <input
+                  type="color"
+                  className="h-7 w-7 cursor-pointer rounded-md border border-input bg-transparent p-0.5"
+                  value={toHexColor(node.background)}
+                  onChange={(e) => updateTextProps(doc, node.id, { background: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="scripture-inspector-row">
+              <Label>Radius</Label>
+              <div className="w-20">
+                <IconField
+                  icon={<RadiusIcon />}
+                  title="Radius"
+                  value={node.radius ?? 0}
+                  onChange={(radius) => updateTextProps(doc, node.id, { radius })}
+                />
+              </div>
+            </div>
+
+            <div className="scripture-inspector-row">
+              <Label>Padding</Label>
+              <div className="w-20">
+                <IconField
+                  icon={<RulerDimensionLine size={14} />}
+                  title="Padding"
+                  value={node.padding ?? 0}
+                  onChange={(padding) => updateTextProps(doc, node.id, { padding })}
+                />
+              </div>
+            </div>
+
+            <div className="scripture-inspector-row">
+              <Label>Border color</Label>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={node.borderColor == null}
+                  onClick={() => updateTextProps(doc, node.id, { borderColor: null })}
+                >
+                  Reset
+                </Button>
+                <input
+                  type="color"
+                  className="h-7 w-7 cursor-pointer rounded-md border border-input bg-transparent p-0.5"
+                  value={toHexColor(node.borderColor)}
+                  onChange={(e) => updateTextProps(doc, node.id, { borderColor: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="scripture-inspector-row">
+              <Label>Border width</Label>
+              <div className="w-20">
+                <IconField
+                  icon={<RulerDimensionLine size={14} />}
+                  title="Border width"
+                  value={node.borderWidth ?? 0}
+                  onChange={(borderWidth) => updateTextProps(doc, node.id, { borderWidth })}
+                />
+              </div>
+            </div>
+          </div>
+
           <Separator />
           <SizeSection node={node} docId={docId} />
         </CardContent>

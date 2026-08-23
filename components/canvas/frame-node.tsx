@@ -15,7 +15,13 @@ import {
   SendToBack,
 } from 'lucide-react'
 import type { ChildLayout, LayoutNode } from '@/lib/layout/types'
-import { frameOuterStyle, frameInnerStyle, outerBoxStyle, contentOverflowStyle } from '@/lib/layout/frame-style'
+import {
+  frameOuterStyle,
+  frameInnerStyle,
+  outerBoxStyle,
+  contentOverflowStyle,
+  textBlockDecorationStyle,
+} from '@/lib/layout/frame-style'
 import { snapPosition } from '@/lib/layout/canvas-snap'
 import { BlockEditor } from '@/components/editor/block-editor'
 import { getYDoc } from '@/lib/yjs/doc-store'
@@ -1291,6 +1297,7 @@ export function FrameNode({
       )}
       style={{
         ...outerBoxStyle(renderedNode),
+        ...(node.kind === 'text' && textBlockDecorationStyle(node)),
         ...(resolvedCodeBackground && { background: resolvedCodeBackground }),
         ...canvasPositionStyle,
       }}
@@ -1324,7 +1331,14 @@ export function FrameNode({
           see contentOverflowStyle's doc comment: NodeControls/resizeHandles
           below must never be clipped by this block's own overflow once it
           has an explicit size. */}
-      <div ref={contentRef} className="scripture-leaf-content" style={contentOverflowStyle(renderedNode)}>
+      <div
+        ref={contentRef}
+        className="scripture-leaf-content"
+        style={{
+          ...contentOverflowStyle(renderedNode),
+          ...(node.kind === 'text' && node.padding && { padding: node.padding }),
+        }}
+      >
         {node.kind === 'image' ? (
           <ImageBlock
             src={node.src ?? ''}

@@ -104,6 +104,19 @@ export function contentOverflowStyle(
   }
 }
 
+/** Background/radius/border for a text block's own outer box -- unlike
+ * frames, a text leaf has no separate outer/inner split (no children to
+ * clip), so this is applied directly on its single wrapper element by both
+ * the live canvas (frame-node.tsx) and the static export renderer. */
+export function textBlockDecorationStyle(node: LayoutNode): CSSProperties {
+  return {
+    background: node.background ?? undefined,
+    color: foregroundForBackground(node.background),
+    borderRadius: node.radius ?? 0,
+    ...(node.borderWidth && { border: `${node.borderWidth}px solid ${node.borderColor ?? 'var(--border)'}` }),
+  }
+}
+
 export function frameOuterStyle(node: LayoutNode): CSSProperties {
   return {
     background: node.background ?? undefined,

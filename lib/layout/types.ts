@@ -116,14 +116,19 @@ export interface LayoutNode {
   // frame-only
   direction?: FlexDirection
   gap?: number
+  // Also doubles as the text-only inner padding field below -- no reason to
+  // duplicate a plain numeric padding under a second name.
   padding?: number
   align?: FlexAlign
   justify?: FlexJustify
+  // Also doubles as the text-only background field below (only visible
+  // there via the text block's own "Background" Inspector section) -- no
+  // reason to duplicate a plain optional color under a second name.
   background?: string | null
   backgroundAuto?: boolean
-  // Also doubles as the image-only corner-radius field below (only visible
-  // there when clipShape is 'none') -- no reason to duplicate a plain
-  // numeric corner radius under a second name.
+  // Also doubles as the image-only corner-radius field (only visible there
+  // when clipShape is 'none') and the text-only corner-radius field below --
+  // no reason to duplicate a plain numeric corner radius under a second name.
   radius?: number
   childLayout?: ChildLayout
   callouts?: CalloutAnnotation[]
@@ -162,6 +167,9 @@ export interface LayoutNode {
   textLineHeight?: number
   textLetterSpacing?: number
   textColor?: string
+  // text-only -- background/radius reuse the shared frame-only fields above.
+  borderColor?: string | null
+  borderWidth?: number
   // image-only
   src?: string
   alt?: string
@@ -211,6 +219,12 @@ export interface TextBlockProps {
   textLineHeight: number
   textLetterSpacing: number
   textColor: string
+  // Shared with FrameProps/ImageBlockProps -- see LayoutNode's doc comments.
+  background: string | null
+  radius: number
+  borderColor: string | null
+  borderWidth: number
+  padding: number
 }
 
 export interface CodeBlockProps {
@@ -267,6 +281,11 @@ export const DEFAULT_TEXT_BLOCK_PROPS: TextBlockProps = {
   textLineHeight: 1.5,
   textLetterSpacing: 0,
   textColor: 'currentColor',
+  background: null,
+  radius: 0,
+  borderColor: null,
+  borderWidth: 0,
+  padding: 0,
 }
 
 // Non-rectangular preset masks (see lib/layout/image-shapes.ts for the
