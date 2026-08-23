@@ -35,7 +35,6 @@ import {
   IndentIncrease,
   RemoveFormatting,
   Type,
-  ChevronDown,
   Bold,
   Italic,
   Underline,
@@ -130,7 +129,6 @@ import { Label } from '@/components/ui/label'
 import { NumericPresetControl } from '@/components/ui/numeric-preset-control'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -160,6 +158,17 @@ import {
   TEXT_COLOR_PRESETS,
 } from '@/components/editor/bubble-toolbar'
 import { FontWeightPicker } from '@/components/editor/font-weight-picker'
+import { TextMetricPicker } from '@/components/editor/text-metric-picker'
+import {
+  TEXT_FONT_SIZE_OPTIONS,
+  TEXT_LINE_HEIGHT_OPTIONS,
+  TEXT_LETTER_SPACING_OPTIONS,
+  withCurrentOption,
+  summarizeEditorTypography,
+  summarizeStaticTypography,
+  compactNumber,
+  type TextTypographyDefaults,
+} from '@/lib/tiptap/text-typography'
 import { GoogleFontLoader } from '@/components/editor/google-font-loader'
 import { useEditorRegistry } from '@/components/editor/editor-registry'
 import { IconField } from '@/components/ui/icon-field'
@@ -248,14 +257,6 @@ function canvasSizePresetValue(node: LayoutNode): string {
   return CANVAS_SIZE_PRESETS.find((preset) => preset.width === width && preset.height === height)?.value ?? 'custom'
 }
 
-const TEXT_FONT_SIZE_OPTIONS = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72, 96]
-const TEXT_LINE_HEIGHT_OPTIONS = [1, 1.15, 1.25, 1.4, 1.5, 1.6, 1.75, 2, 2.5]
-const TEXT_LETTER_SPACING_OPTIONS = [-1, -0.5, -0.25, 0, 0.25, 0.5, 1, 1.5, 2, 3, 4]
-
-function compactNumber(value: number): string {
-  return String(Number(value.toFixed(2)))
-}
-
 function ImageAdjustmentControl({
   label,
   value,
@@ -315,114 +316,6 @@ function ShapePreview({ shape }: { shape: ImageClipShape }) {
   if (shape === 'hexagon') return <HexagonIcon className={className} aria-hidden="true" />
   if (shape === 'star') return <StarIcon className={className} aria-hidden="true" />
   return <RectangleHorizontal className={className} aria-hidden="true" />
-}
-
-function TextMetricPicker({
-  value,
-  options,
-  min,
-  max,
-  step,
-  unit,
-  ariaLabel,
-  onChange,
-  mixed = false,
-}: {
-  value: number
-  options: number[]
-  min: number
-  max: number
-  step: number
-  unit: string
-  ariaLabel: string
-  onChange: (value: number) => void
-  mixed?: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const externalDraft = mixed ? '' : compactNumber(value)
-  const [draft, setDraft] = useState(() => externalDraft)
-  const [lastExternalDraft, setLastExternalDraft] = useState(() => externalDraft)
-  if (externalDraft !== lastExternalDraft) {
-    setLastExternalDraft(externalDraft)
-    setDraft(externalDraft)
-  }
-
-  const applyDraft = (next: string) => {
-    setDraft(next)
-    const parsed = Number(next)
-    if (next.trim() !== '' && Number.isFinite(parsed) && parsed >= min && parsed <= max) {
-      onChange(parsed)
-    }
-  }
-
-  const commitDraft = () => {
-    const parsed = Number(draft)
-    if (draft.trim() === '' || !Number.isFinite(parsed)) {
-      setDraft(mixed ? '' : compactNumber(value))
-      return
-    }
-    const next = Math.min(max, Math.max(min, parsed))
-    setDraft(compactNumber(next))
-    if (next !== value) onChange(next)
-  }
-
-  return (
-    <div className="scripture-text-metric-picker">
-      <input
-        className="scripture-text-metric-input"
-        type="number"
-        inputMode="decimal"
-        min={min}
-        max={max}
-        step={step}
-        value={draft}
-        placeholder={mixed ? 'Mixed' : undefined}
-        aria-label={ariaLabel}
-        onChange={(event) => applyDraft(event.target.value)}
-        onBlur={commitDraft}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur()
-          if (event.key === 'Escape') {
-            setDraft(mixed ? '' : compactNumber(value))
-            event.currentTarget.blur()
-          }
-        }}
-      />
-      <Popover open={open} onOpenChange={(next) => {
-        setOpen(next)
-        if (next) setDraft(mixed ? '' : compactNumber(value))
-      }}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="scripture-text-metric-chevron"
-            aria-label={`${ariaLabel} presets`}
-          >
-            <ChevronDown />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent className="scripture-text-metric-popover" align="end" sideOffset={4}>
-          <div className="scripture-text-metric-options">
-            {options.map((option) => (
-              <button
-                type="button"
-                key={option}
-                className="scripture-text-metric-option"
-                data-selected={!mixed && Math.abs(option - value) < 0.001 || undefined}
-                onClick={() => {
-                  onChange(option)
-                  setDraft(compactNumber(option))
-                  setOpen(false)
-                }}
-              >
-                {compactNumber(option)}{unit}
-              </button>
-            ))}
-          </div>
-        </PopoverContent>
-      </Popover>
-    </div>
-  )
 }
 
 function toHexColor(value: string | null | undefined): string {
@@ -960,119 +853,6 @@ function StylePresetsSection({ docId, tree, node }: { docId: string; tree: Layou
   )
 }
 
-interface TextTypographyDefaults {
-  family: string
-  source: TextFontSource
-  size: number
-  lineHeight: number
-  letterSpacing: number
-}
-
-interface TextTypographySummary {
-  family: string
-  source: TextFontSource
-  size: number
-  lineHeight: number
-  letterSpacing: number
-  familyMixed: boolean
-  sizeMixed: boolean
-  lineHeightMixed: boolean
-  letterSpacingMixed: boolean
-  hasSelection: boolean
-}
-
-function numericFormatValue(value: unknown): number | null {
-  if (typeof value !== 'string' && typeof value !== 'number') return null
-  const parsed = Number.parseFloat(String(value))
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-function summarizeTypographyValues(
-  values: Array<{
-    family: string
-    source: TextFontSource
-    size: number
-    lineHeight: number
-    letterSpacing: number
-  }>,
-  defaults: TextTypographyDefaults,
-  hasSelection: boolean
-): TextTypographySummary {
-  const resolved = values.length > 0 ? values : [{
-    family: defaults.family,
-    source: defaults.source,
-    size: defaults.size,
-    lineHeight: defaults.lineHeight * defaults.size,
-    letterSpacing: defaults.letterSpacing,
-  }]
-  const families = new Set(resolved.map((value) => `${value.source}\u0000${value.family}`))
-  const sizes = new Set(resolved.map((value) => value.size))
-  const lineHeights = new Set(resolved.map((value) => value.lineHeight))
-  const letterSpacings = new Set(resolved.map((value) => value.letterSpacing))
-  const first = resolved[0]
-
-  return {
-    ...first,
-    familyMixed: families.size > 1,
-    sizeMixed: sizes.size > 1,
-    lineHeightMixed: lineHeights.size > 1,
-    letterSpacingMixed: letterSpacings.size > 1,
-    hasSelection,
-  }
-}
-
-function effectiveTypography(
-  attributes: Record<string, unknown> | undefined,
-  defaults: TextTypographyDefaults
-) {
-  const family = typeof attributes?.fontFamily === 'string' ? attributes.fontFamily : defaults.family
-  const source = attributes?.fontSource === 'google' || attributes?.fontSource === 'local' || attributes?.fontSource === 'system'
-    ? attributes.fontSource
-    : defaults.source
-  const size = numericFormatValue(attributes?.fontSize) ?? defaults.size
-  return {
-    family,
-    source,
-    size,
-    lineHeight: numericFormatValue(attributes?.lineHeight) ?? defaults.lineHeight * size,
-    letterSpacing: numericFormatValue(attributes?.letterSpacing) ?? defaults.letterSpacing,
-  }
-}
-
-function summarizeEditorTypography(
-  editor: Editor,
-  defaults: TextTypographyDefaults
-): TextTypographySummary {
-  const { doc, selection } = editor.state
-  const hasSelection = !selection.empty
-  const from = hasSelection ? selection.from : 0
-  const to = hasSelection ? selection.to : doc.content.size
-  const values: ReturnType<typeof effectiveTypography>[] = []
-
-  doc.nodesBetween(from, to, (node) => {
-    if (!node.isText) return
-    const format = node.marks.find((mark) => mark.type.name === 'format')
-    values.push(effectiveTypography(format?.attrs, defaults))
-  })
-  return summarizeTypographyValues(values, defaults, hasSelection)
-}
-
-function summarizeStaticTypography(
-  document: JSONContent | null,
-  defaults: TextTypographyDefaults
-): TextTypographySummary {
-  const values: ReturnType<typeof effectiveTypography>[] = []
-  const visit = (node: JSONContent) => {
-    if (node.type === 'text') {
-      const format = node.marks?.find((mark) => mark.type === 'format')
-      values.push(effectiveTypography(format?.attrs, defaults))
-    }
-    node.content?.forEach(visit)
-  }
-  if (document) visit(document)
-  return summarizeTypographyValues(values, defaults, false)
-}
-
 function clearEditorFormatAttributes(editor: Editor, attributes: string[]) {
   const formatType = editor.schema.marks.format
   if (!formatType) return
@@ -1103,11 +883,6 @@ function clearEditorFormatAttributes(editor: Editor, attributes: string[]) {
   }
 
   if (transaction.docChanged || transaction.storedMarksSet) editor.view.dispatch(transaction)
-}
-
-function withCurrentOption(options: number[], value: number, mixed: boolean): number[] {
-  if (mixed || options.some((option) => Math.abs(option - value) < 0.001)) return options
-  return [...options, value].sort((a, b) => a - b)
 }
 
 function TextTypographyControls({

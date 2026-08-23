@@ -3,7 +3,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ContextMenu as ContextMenuPrimitive, DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
-import { GripVertical, ChevronUp, ChevronDown, Copy, LocateFixed, MoreHorizontal, Trash2 } from 'lucide-react'
+import {
+  GripVertical,
+  ChevronUp,
+  ChevronDown,
+  Copy,
+  LocateFixed,
+  MoreHorizontal,
+  Trash2,
+  BringToFront,
+  SendToBack,
+} from 'lucide-react'
 import type { ChildLayout, LayoutNode } from '@/lib/layout/types'
 import { frameOuterStyle, frameInnerStyle, outerBoxStyle, contentOverflowStyle } from '@/lib/layout/frame-style'
 import { snapPosition } from '@/lib/layout/canvas-snap'
@@ -41,6 +51,7 @@ interface FrameNodeProps {
   onSelect: (id: string, additive: boolean) => void
   onSelectionChange: (ids: string[]) => void
   onMove: (id: string, direction: 'up' | 'down') => void
+  onMoveToEdge: (id: string, edge: 'front' | 'back') => void
   onDuplicate: (id: string) => void
   onRemove: (id: string) => void
   onReorder: (draggedId: string, targetId: string) => void
@@ -294,11 +305,13 @@ function NodeControls({
   visible,
   zoom,
   onMove,
+  onMoveToEdge,
   onDuplicate,
   onRemove,
   gripHandlers,
   showGrip,
   showReorderActions,
+  showLayerActions,
   onBringIntoView,
 }: {
   id: string
@@ -306,6 +319,7 @@ function NodeControls({
   visible: boolean
   zoom: number
   onMove: (id: string, direction: 'up' | 'down') => void
+  onMoveToEdge: (id: string, edge: 'front' | 'back') => void
   onDuplicate: (id: string) => void
   onRemove: (id: string) => void
   gripHandlers: GripHandlers
@@ -316,6 +330,9 @@ function NodeControls({
   // reordering (a different interaction, not a position drag).
   showGrip: boolean
   showReorderActions: boolean
+  // true for canvas-mode nodes only -- z-order only matters once nodes can
+  // overlap, which flex-mode siblings never do.
+  showLayerActions: boolean
   // Only provided for canvas-mode blocks; the menu item that calls it is
   // only shown once this same geometry check finds part of the block outside
   // its parent's box (see AnchorGeometry / useAnchorGeometry above).
@@ -403,6 +420,25 @@ function NodeControls({
                 Bring into view
               </DropdownMenuPrimitive.Item>
             )}
+            {showLayerActions && (
+              <>
+                <DropdownMenuPrimitive.Item
+                  className="scripture-node-menu-item"
+                  onSelect={() => onMoveToEdge(id, 'front')}
+                >
+                  <BringToFront />
+                  Bring to front
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Item
+                  className="scripture-node-menu-item"
+                  onSelect={() => onMoveToEdge(id, 'back')}
+                >
+                  <SendToBack />
+                  Send to back
+                </DropdownMenuPrimitive.Item>
+                <DropdownMenuPrimitive.Separator className="scripture-node-menu-separator" />
+              </>
+            )}
             <DropdownMenuPrimitive.Item
               className="scripture-node-menu-item is-destructive"
               onSelect={() => onRemove(id)}
@@ -421,14 +457,18 @@ function NodeControls({
 function NodeContextActions({
   children,
   enabled,
+  showLayerActions,
   onOpen,
   onDuplicate,
+  onMoveToEdge,
   onRemove,
 }: {
   children: React.ReactElement
   enabled: boolean
+  showLayerActions: boolean
   onOpen: () => void
   onDuplicate: () => void
+  onMoveToEdge: (edge: 'front' | 'back') => void
   onRemove: () => void
 }) {
   if (!enabled) return children
@@ -442,6 +482,25 @@ function NodeContextActions({
             Duplicate
             <span className="scripture-node-menu-shortcut">⌘D</span>
           </ContextMenuPrimitive.Item>
+          {showLayerActions && (
+            <>
+              <ContextMenuPrimitive.Separator className="scripture-node-menu-separator" />
+              <ContextMenuPrimitive.Item
+                className="scripture-node-menu-item"
+                onSelect={() => onMoveToEdge('front')}
+              >
+                <BringToFront />
+                Bring to front
+              </ContextMenuPrimitive.Item>
+              <ContextMenuPrimitive.Item
+                className="scripture-node-menu-item"
+                onSelect={() => onMoveToEdge('back')}
+              >
+                <SendToBack />
+                Send to back
+              </ContextMenuPrimitive.Item>
+            </>
+          )}
           <ContextMenuPrimitive.Separator className="scripture-node-menu-separator" />
           <ContextMenuPrimitive.Item
             className="scripture-node-menu-item is-destructive"
@@ -476,6 +535,7 @@ export function FrameNode({
   onSelect,
   onSelectionChange,
   onMove,
+  onMoveToEdge,
   onDuplicate,
   onRemove,
   onReorder,
@@ -700,6 +760,28 @@ export function FrameNode({
       }
     })
 
+    // Dragging one of several already-selected siblings moves the whole
+    // group together. The other group members' FrameNode instances hold
+    // their own React state, unreachable from here, so their start
+    // position/element are read straight off the DOM (same technique as
+    // `siblings` above) and nudged directly via inline style during the
+    // gesture; each gets its own onRepositionNode call on release, which
+    // Yjs's UndoManager coalesces with the dragged node's own call into one
+    // undo step since they land in the same short burst.
+    const groupMembers = isSelected && selectedIds.length > 1
+      ? siblingEls.flatMap((sib) => {
+          const id = sib.dataset.nodeId
+          if (!id || !selectedIds.includes(id)) return []
+          const r = sib.getBoundingClientRect()
+          return [{
+            id,
+            el: sib,
+            startX: (r.left - parentRect.left) / zoom + startScrollLeft,
+            startY: (r.top - parentRect.top) / zoom + startScrollTop,
+          }]
+        })
+      : []
+
     // Absolute positioning in canvas mode is relative to the parent's
     // PADDING box (per the CSS spec for absolutely-positioned descendants),
     // which is exactly what parentRect measures -- so this is already the
@@ -750,6 +832,18 @@ export function FrameNode({
       if (!snapped) return
       setLivePosition({ x: snapped.x, y: snapped.y })
       setGuides(snapped.guides)
+      const dx = snapped.x - startX
+      const dy = snapped.y - startY
+      for (const member of groupMembers) {
+        member.el.style.left = `${member.startX + dx}px`
+        member.el.style.top = `${member.startY + dy}px`
+      }
+    }
+    const resetGroupMembers = () => {
+      for (const member of groupMembers) {
+        member.el.style.left = `${member.startX}px`
+        member.el.style.top = `${member.startY}px`
+      }
     }
     const onUpPointer = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return
@@ -761,6 +855,13 @@ export function FrameNode({
       if (snapped) {
         suppressNextClick()
         onRepositionNode(node.id, { x: snapped.x, y: snapped.y })
+        const dx = snapped.x - startX
+        const dy = snapped.y - startY
+        for (const member of groupMembers) {
+          onRepositionNode(member.id, { x: member.startX + dx, y: member.startY + dy })
+        }
+      } else {
+        resetGroupMembers()
       }
     }
     const cancel = () => {
@@ -768,6 +869,7 @@ export function FrameNode({
       setLivePosition(null)
       setGuides(null)
       setDragParentGeometry(null)
+      resetGroupMembers()
     }
     const onPointerCancel = (ev: PointerEvent) => {
       if (ev.pointerId === pointerId) cancel()
@@ -1050,11 +1152,13 @@ export function FrameNode({
               visible={showSelectionControls}
               zoom={zoom}
               onMove={onMove}
+              onMoveToEdge={onMoveToEdge}
               onDuplicate={onDuplicate}
               onRemove={onRemove}
               gripHandlers={gripHandlers}
               showGrip={showGrip}
               showReorderActions={showReorderActions}
+              showLayerActions={isCanvasChild}
               onBringIntoView={isCanvasChild ? bringIntoView : undefined}
             />
             <SelectionOutline
@@ -1102,6 +1206,7 @@ export function FrameNode({
               onSelect={onSelect}
               onSelectionChange={onSelectionChange}
               onMove={onMove}
+              onMoveToEdge={onMoveToEdge}
               onDuplicate={onDuplicate}
               onRemove={onRemove}
               onReorder={onReorder}
@@ -1156,8 +1261,10 @@ export function FrameNode({
     return (
       <NodeContextActions
         enabled={editingId !== node.id}
+        showLayerActions={isCanvasChild}
         onOpen={() => onSelect(node.id, false)}
         onDuplicate={() => onDuplicate(node.id)}
+        onMoveToEdge={(edge) => onMoveToEdge(node.id, edge)}
         onRemove={() => onRemove(node.id)}
       >
         {frameElement}
@@ -1194,11 +1301,13 @@ export function FrameNode({
         visible={showSelectionControls}
         zoom={zoom}
         onMove={onMove}
+        onMoveToEdge={onMoveToEdge}
         onDuplicate={onDuplicate}
         onRemove={onRemove}
         gripHandlers={gripHandlers}
         showGrip={showGrip}
         showReorderActions={showReorderActions}
+        showLayerActions={isCanvasChild}
         onBringIntoView={isCanvasChild ? bringIntoView : undefined}
       />
       <SelectionOutline
@@ -1292,8 +1401,10 @@ export function FrameNode({
   return (
     <NodeContextActions
       enabled={!isTextual || (needsEditGate && editingId !== node.id)}
+      showLayerActions={isCanvasChild}
       onOpen={() => onSelect(node.id, false)}
       onDuplicate={() => onDuplicate(node.id)}
+      onMoveToEdge={(edge) => onMoveToEdge(node.id, edge)}
       onRemove={() => onRemove(node.id)}
     >
       {leafElement}

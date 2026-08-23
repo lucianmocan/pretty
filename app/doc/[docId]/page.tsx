@@ -24,6 +24,7 @@ import { createBrowserExport, waitForExportSurfaces } from '@/lib/browser-export
 import { getExportPreferences } from '@/lib/app-preferences'
 import {
   moveNode,
+  moveNodeToEdge,
   duplicateNode,
   removeNode,
   moveNodeBeforeSibling,
@@ -918,6 +919,11 @@ export default function DocumentEditorPage() {
     moveNode(getYDoc(activePageId).doc, id, direction)
   }
 
+  function handleMoveToEdge(id: string, edge: 'front' | 'back') {
+    if (!activePageId) return
+    moveNodeToEdge(getYDoc(activePageId).doc, id, edge)
+  }
+
   function handleDuplicate(id: string) {
     if (!activePageId) return
     const duplicateId = duplicateNode(getYDoc(activePageId).doc, id)
@@ -1351,6 +1357,7 @@ export default function DocumentEditorPage() {
     onSelect: handleSelect,
     onSelectionChange: handleSelectionChange,
     onMove: handleMove,
+    onMoveToEdge: handleMoveToEdge,
     onDuplicate: handleDuplicate,
     onRemove: handleRemove,
     onReorder: handleReorder,

@@ -548,6 +548,9 @@ function InteractiveBlockEditor({
           kind={kind}
           fontFamily={kind === 'text' ? textFontFamily : fontFamily}
           fontSource={kind === 'text' ? textFontSource : 'local'}
+          textFontSize={textFontSize}
+          textLineHeight={textLineHeight}
+          textLetterSpacing={textLetterSpacing}
         />
       )}
       {isEmpty && (

@@ -11,9 +11,12 @@ import {
   Italic,
   Link2,
   Minus,
+  MoveHorizontal,
+  MoveVertical,
   Palette,
   Plus,
   Strikethrough,
+  Type,
   Underline,
   Unlink,
 } from 'lucide-react'
@@ -24,7 +27,17 @@ import { Slider } from '@/components/ui/slider'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { BlockKind } from './block-editor'
+import { FontPicker } from './font-picker'
 import { FontWeightPicker } from './font-weight-picker'
+import { TextMetricPicker } from './text-metric-picker'
+import {
+  TEXT_FONT_SIZE_OPTIONS,
+  TEXT_LINE_HEIGHT_OPTIONS,
+  TEXT_LETTER_SPACING_OPTIONS,
+  withCurrentOption,
+  summarizeEditorTypography,
+  type TextTypographyDefaults,
+} from '@/lib/tiptap/text-typography'
 import type { TextFontSource } from '@/lib/layout/types'
 import { runSelectionFormattingCommand } from '@/lib/tiptap/selection-formatting'
 
@@ -94,9 +107,10 @@ function readRecentColors(): string[] {
   }
 }
 
-function rememberColor(color: string) {
+function rememberColor(color: string): string[] {
   const next = [color, ...readRecentColors().filter((item) => item !== color)].slice(0, 6)
   localStorage.setItem(RECENT_COLORS_KEY, JSON.stringify(next))
+  return next
 }
 
 function ToolbarTooltip({ label, children }: { label: string; children: ReactNode }) {
@@ -133,29 +147,36 @@ export function ColorPicker({
   const fallback = label === 'Highlight color' ? '#eab308' : presets[0]
   const [hex, setHex] = useState(() => colorToHex(value, fallback))
   const [alpha, setAlpha] = useState(() => colorAlpha(value, allowAlpha ? 0.5 : 1))
-  const [recents, setRecents] = useState<string[]>([])
+  const [recents, setRecents] = useState<string[]>(() => readRecentColors())
 
   const apply = (nextHex: string, nextAlpha = alpha) => {
     setHex(nextHex)
     const color = allowAlpha ? hexToRgba(nextHex, nextAlpha) : nextHex
     onChange(color)
   }
+  const remember = (color: string) => setRecents(rememberColor(color))
 
   return (
     <Popover open={open} onOpenChange={(next) => {
-      if (next) setActiveColorPicker(pickerId)
-      else if (activeColorPickerId === pickerId) setActiveColorPicker(null)
-      if (!next) return
-      setHex(colorToHex(value, fallback))
-      setAlpha(colorAlpha(value, allowAlpha ? 0.5 : 1))
-      setRecents(readRecentColors())
+      // Radix only calls onOpenChange for interactions it owns internally
+      // (Escape, outside click, its own Trigger) -- this popover opens via
+      // the plain Button below flipping the externally-controlled `open`
+      // prop directly, so onOpenChange never actually fires with `next:
+      // true`. The open-side refresh (below) has to live in that Button's
+      // own onClick instead; this only ever sees the close side.
+      if (!next && activeColorPickerId === pickerId) setActiveColorPicker(null)
     }}>
       <PopoverAnchor asChild>
         <Button
           variant="outline"
           size="sm"
           className="scripture-color-trigger"
-          onClick={() => setActiveColorPicker(pickerId)}
+          onClick={() => {
+            setActiveColorPicker(pickerId)
+            setHex(colorToHex(value, fallback))
+            setAlpha(colorAlpha(value, allowAlpha ? 0.5 : 1))
+            setRecents(readRecentColors())
+          }}
           onMouseDown={(event) => event.preventDefault()}
           aria-label={label}
         >
@@ -195,7 +216,7 @@ export function ColorPicker({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 apply(color)
-                rememberColor(color)
+                remember(color)
               }}
               aria-label={`${label} ${color}`}
             />
@@ -225,7 +246,7 @@ export function ColorPicker({
             type="color"
             value={hex}
             onChange={(event) => apply(event.target.value)}
-            onBlur={() => rememberColor(hex)}
+            onBlur={() => remember(hex)}
             aria-label={`Choose custom ${label.toLowerCase()}`}
           />
           <Input
@@ -235,7 +256,7 @@ export function ColorPicker({
               setHex(next)
               if (/^#[0-9a-f]{6}$/i.test(next)) apply(next)
             }}
-            onBlur={() => rememberColor(hex)}
+            onBlur={() => remember(hex)}
             aria-label={`${label} hex value`}
           />
         </div>
@@ -458,11 +479,20 @@ export function BubbleToolbar({
   kind,
   fontFamily,
   fontSource,
+  textFontSize = 16,
+  textLineHeight = 1.5,
+  textLetterSpacing = 0,
 }: {
   editor: Editor
   kind: BlockKind
   fontFamily?: string
   fontSource?: TextFontSource
+  // Text-block-only defaults (a text block's own stored typography, same
+  // ones block-editor.tsx already resolves for the Inspector) -- irrelevant
+  // for code blocks, which only ever adjust the ad hoc code font size below.
+  textFontSize?: number
+  textLineHeight?: number
+  textLetterSpacing?: number
 }) {
   const fallbackFontSize = DEFAULT_CODE_FONT_SIZE
   const toolbarState = useEditorState({
@@ -491,6 +521,30 @@ export function BubbleToolbar({
       }
     },
   })
+
+  const typographyDefaults: TextTypographyDefaults = {
+    family: fontFamily ?? 'Geist Sans',
+    source: fontSource ?? 'local',
+    size: textFontSize,
+    lineHeight: textLineHeight,
+    letterSpacing: textLetterSpacing,
+  }
+  const typography = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => summarizeEditorTypography(currentEditor, typographyDefaults),
+  })
+  const metricFontSize = typography.sizeMixed ? typographyDefaults.size : typography.size
+  const fontSizeOptions = withCurrentOption(TEXT_FONT_SIZE_OPTIONS, typography.size, typography.sizeMixed)
+  const lineHeightOptions = withCurrentOption(
+    TEXT_LINE_HEIGHT_OPTIONS.map((height) => Number((height * metricFontSize).toFixed(2))),
+    typography.lineHeight,
+    typography.lineHeightMixed
+  )
+  const letterSpacingOptions = withCurrentOption(
+    TEXT_LETTER_SPACING_OPTIONS,
+    typography.letterSpacing,
+    typography.letterSpacingMixed
+  )
 
   const adjustFontSize = (delta: number) => {
     const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, currentFontSize(editor, fallbackFontSize) + delta))
@@ -526,6 +580,63 @@ export function BubbleToolbar({
           <ToolbarTooltip label="Increase font size">
             <Button variant="ghost" size="icon-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => adjustFontSize(1)} aria-label="Increase font size"><Plus /></Button>
           </ToolbarTooltip>
+        </>
+      )}
+
+      {kind === 'text' && (
+        <>
+          <span className="scripture-bubble-divider" />
+          <div className="scripture-bubble-font-picker">
+            <FontPicker
+              value={{ family: typography.family, source: typography.source }}
+              mixed={typography.familyMixed}
+              onChange={(font) => editor.chain().setFontFamily(font.family, font.source).run()}
+            />
+          </div>
+          <div className="scripture-text-metrics scripture-bubble-text-metrics" aria-label="Text size, line height, and letter spacing">
+            <div className="scripture-text-metric">
+              <Type aria-hidden="true" />
+              <TextMetricPicker
+                value={typography.size}
+                options={fontSizeOptions}
+                min={8}
+                max={512}
+                step={1}
+                unit="px"
+                ariaLabel="Font size"
+                mixed={typography.sizeMixed}
+                onChange={(value) => editor.chain().setFontSize(`${value}px`).run()}
+              />
+            </div>
+            <div className="scripture-text-metric">
+              <MoveVertical aria-hidden="true" />
+              <TextMetricPicker
+                value={typography.lineHeight}
+                options={lineHeightOptions}
+                min={Number((metricFontSize * 0.5).toFixed(2))}
+                max={Number((metricFontSize * 4).toFixed(2))}
+                step={0.5}
+                unit="px"
+                ariaLabel="Line height"
+                mixed={typography.lineHeightMixed}
+                onChange={(value) => editor.chain().setLineHeight(`${value}px`).run()}
+              />
+            </div>
+            <div className="scripture-text-metric">
+              <MoveHorizontal aria-hidden="true" />
+              <TextMetricPicker
+                value={typography.letterSpacing}
+                options={letterSpacingOptions}
+                min={-20}
+                max={100}
+                step={0.1}
+                unit="px"
+                ariaLabel="Letter spacing"
+                mixed={typography.letterSpacingMixed}
+                onChange={(value) => editor.chain().setLetterSpacing(`${value}px`).run()}
+              />
+            </div>
+          </div>
         </>
       )}
     </BubbleMenu>

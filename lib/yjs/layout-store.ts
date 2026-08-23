@@ -419,6 +419,21 @@ export function moveNode(doc: Y.Doc, id: string, direction: 'up' | 'down') {
   }, LAYOUT_MUTATION_ORIGIN)
 }
 
+export function moveNodeToEdge(doc: Y.Doc, id: string, edge: 'front' | 'back') {
+  const root = ensureRootFrame(doc)
+  if (id === ROOT_ID) return
+  const info = findParentInfo(root, id)
+  if (!info) return
+  const { children, index } = info
+  const newIndex = edge === 'front' ? children.length - 1 : 0
+  if (newIndex === index) return
+  doc.transact(() => {
+    const plain = children.get(index).toJSON() as LayoutNode
+    children.delete(index, 1)
+    children.insert(newIndex, [buildYNode(plain)])
+  }, LAYOUT_MUTATION_ORIGIN)
+}
+
 /**
  * Deep-duplicates one layout node immediately after its source. Code/text
  * editor bodies live in separate top-level Y.XmlFragments, so those are

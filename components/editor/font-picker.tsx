@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDownIcon, LoaderCircle, Monitor, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -81,6 +81,8 @@ export function FontPicker({
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [highlightedIndex, setHighlightedIndex] = useState(0)
+  const listRef = useRef<HTMLDivElement>(null)
   const [catalog, setCatalog] = useState<GoogleFontFamily[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -185,22 +187,109 @@ export function FontPicker({
     setQuery('')
   }
 
+  const notificationHost =
+    typeof document === 'undefined' ? null : document.getElementById('scripture-notification-host')
+  // Memoized: this feeds navigableFonts below, which an effect depends on --
+  // a fresh array reference every render (from a plain .filter()) would
+  // retrigger that effect every render regardless of whether recents/mixed/
+  // value actually changed, looping forever.
+  const visibleRecents = useMemo(
+    () => recents.filter((font) => mixed || font.family !== value.family || font.source !== value.source),
+    // Depend on the primitive fields, not the `value` object itself -- callers
+    // (e.g. the bubble toolbar) pass a fresh `{ family, source }` literal on
+    // every render, which would otherwise recompute (and, transitively via
+    // navigableFonts below, retrigger an effect) on every render regardless
+    // of whether the font actually changed.
+    [recents, mixed, value.family, value.source]
+  )
+
+  // Flat, arrow-key-navigable view of every selectable row, in the same
+  // order they're rendered below -- the "use fonts from this device" action
+  // isn't a font selection, so it's excluded and reachable by Tab only.
+  const navigableFonts = useMemo<Array<{ family: string; source: TextFontSelection['source']; detail?: string; section: string }>>(() => {
+    const entries: Array<{ family: string; source: TextFontSelection['source']; detail?: string; section: string }> = []
+    if (!normalizedQuery) {
+      for (const font of visibleRecents) entries.push({ family: font.family, source: font.source, section: 'recent' })
+      if (mixed || value.family !== LOCAL_TEXT_FONT.family || value.source !== LOCAL_TEXT_FONT.source) {
+        entries.push({ family: LOCAL_TEXT_FONT.family, source: LOCAL_TEXT_FONT.source, detail: 'Built in', section: 'built-in' })
+      }
+    }
+    for (const font of filteredSystemFonts) {
+      entries.push({
+        family: font.family,
+        source: 'system',
+        detail: font.styles.length > 0 ? `${font.styles.length} ${font.styles.length === 1 ? 'style' : 'styles'}` : 'On device',
+        section: 'system',
+      })
+    }
+    if (!loading && !error) {
+      for (const font of filteredGoogleFonts) {
+        entries.push({ family: font.family, source: 'google', detail: font.variable ? 'Variable' : undefined, section: 'google' })
+      }
+    }
+    return entries
+  }, [normalizedQuery, visibleRecents, mixed, value.family, value.source, filteredSystemFonts, loading, error, filteredGoogleFonts])
+
+  const navIndexByKey = useMemo(() => {
+    const map = new Map<string, number>()
+    navigableFonts.forEach((entry, index) => {
+      map.set(`${entry.section}:${entry.source}:${entry.family}`, index)
+    })
+    return map
+  }, [navigableFonts])
+
+  useEffect(() => {
+    setHighlightedIndex(0)
+  }, [normalizedQuery, open])
+
+  useEffect(() => {
+    if (navigableFonts.length === 0) return
+    const font = navigableFonts[Math.min(highlightedIndex, navigableFonts.length - 1)]
+    if (font) setPreviewFont({ family: font.family, source: font.source })
+    listRef.current
+      ?.querySelector(`[data-nav-index="${highlightedIndex}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [highlightedIndex, navigableFonts])
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (navigableFonts.length === 0) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setHighlightedIndex((current) => Math.min(current + 1, navigableFonts.length - 1))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setHighlightedIndex((current) => Math.max(current - 1, 0))
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      const font = navigableFonts[highlightedIndex]
+      if (font) select(font)
+    }
+  }
+
   const row = (
     family: string,
     source: TextFontSelection['source'],
     detail?: string,
-    section = 'catalog'
+    section = 'catalog',
+    navIndex?: number
   ) => {
     const selected = !mixed && value.family === family && value.source === source
     return (
       <button
         key={`${section}:${source}:${family}`}
         type="button"
+        role="option"
+        aria-selected={navIndex === highlightedIndex}
         className="scripture-font-picker-row"
         data-selected={selected || undefined}
+        data-highlighted={navIndex === highlightedIndex || undefined}
+        data-nav-index={navIndex}
         data-font-source={source}
         data-font-family={family}
-        onPointerEnter={() => setPreviewFont({ family, source })}
+        onPointerEnter={() => {
+          setPreviewFont({ family, source })
+          if (navIndex !== undefined) setHighlightedIndex(navIndex)
+        }}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => select({ family, source })}
       >
@@ -210,12 +299,6 @@ export function FontPicker({
       </button>
     )
   }
-
-  const notificationHost =
-    typeof document === 'undefined' ? null : document.getElementById('scripture-notification-host')
-  const visibleRecents = recents.filter(
-    (font) => mixed || font.family !== value.family || font.source !== value.source
-  )
 
   return (
     <>
@@ -257,8 +340,12 @@ export function FontPicker({
             className="h-7 text-xs"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={handleSearchKeyDown}
             placeholder="Search fonts…"
             aria-label="Search fonts"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls="scripture-font-picker-listbox"
           />
         </div>
         <div
@@ -269,7 +356,7 @@ export function FontPicker({
         >
           The quick brown fox jumps over the lazy dog.
         </div>
-        <div className="scripture-font-picker-list">
+        <div className="scripture-font-picker-list" ref={listRef} id="scripture-font-picker-listbox" role="listbox">
           {!normalizedQuery && !usingSystemFonts && (
             <button
               type="button"
@@ -298,10 +385,16 @@ export function FontPicker({
             <div className="scripture-font-picker-label">Recent</div>
           )}
           {!normalizedQuery && visibleRecents.map((font) =>
-            row(font.family, font.source, undefined, 'recent')
+            row(font.family, font.source, undefined, 'recent', navIndexByKey.get(`recent:${font.source}:${font.family}`))
           )}
           {!normalizedQuery && (mixed || value.family !== LOCAL_TEXT_FONT.family || value.source !== LOCAL_TEXT_FONT.source) &&
-            row(LOCAL_TEXT_FONT.family, LOCAL_TEXT_FONT.source, 'Built in', 'built-in')}
+            row(
+              LOCAL_TEXT_FONT.family,
+              LOCAL_TEXT_FONT.source,
+              'Built in',
+              'built-in',
+              navIndexByKey.get(`built-in:${LOCAL_TEXT_FONT.source}:${LOCAL_TEXT_FONT.family}`)
+            )}
           {filteredSystemFonts.length > 0 && (
             <div className="scripture-font-picker-label scripture-font-picker-device-label">
               <span>On this device</span>
@@ -318,7 +411,8 @@ export function FontPicker({
               font.styles.length > 0
                 ? `${font.styles.length} ${font.styles.length === 1 ? 'style' : 'styles'}`
                 : 'On device',
-              'system'
+              'system',
+              navIndexByKey.get(`system:system:${font.family}`)
             )
           )}
           {!normalizedQuery && <div className="scripture-font-picker-label">All Google Fonts</div>}
@@ -327,7 +421,13 @@ export function FontPicker({
           )}
           {error && <div className="scripture-font-picker-status is-error">{error}</div>}
           {!loading && !error && filteredGoogleFonts.map((font) =>
-            row(font.family, 'google', font.variable ? 'Variable' : undefined, 'google')
+            row(
+              font.family,
+              'google',
+              font.variable ? 'Variable' : undefined,
+              'google',
+              navIndexByKey.get(`google:google:${font.family}`)
+            )
           )}
           {!loading && !error && normalizedQuery && filteredSystemFonts.length === 0 && filteredGoogleFonts.length === 0 && (
             <div className="scripture-font-picker-status">No matching fonts.</div>
