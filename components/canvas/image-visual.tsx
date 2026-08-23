@@ -29,6 +29,9 @@ interface ImageVisualProps {
   hue?: number
   grayscale?: number
   blur?: number
+  rotation?: number
+  flipHorizontal?: boolean
+  flipVertical?: boolean
   onLoad?: () => void
   onError?: () => void
   overlay?: React.ReactNode
@@ -57,6 +60,9 @@ export function ImageVisual({
   hue,
   grayscale,
   blur,
+  rotation,
+  flipHorizontal,
+  flipVertical,
   onLoad,
   onError,
   overlay,
@@ -64,7 +70,18 @@ export function ImageVisual({
   const crop = normalizeImageCrop({ cropX, cropY, cropWidth, cropHeight })
   const isCropped = hasImageCrop(crop)
   const shapeClipPath = clipPathForShape(clipShape)
-  const effectStyles = imageEffectStyles({ opacity, brightness, contrast, saturation, hue, grayscale, blur })
+  const effectStyles = imageEffectStyles({
+    opacity,
+    brightness,
+    contrast,
+    saturation,
+    hue,
+    grayscale,
+    blur,
+    rotation,
+    flipHorizontal,
+    flipVertical,
+  })
   const frameStyle: CSSProperties = {
     ...effectStyles.frame,
     borderRadius: shapeClipPath ? undefined : radius ? `${radius}px` : undefined,

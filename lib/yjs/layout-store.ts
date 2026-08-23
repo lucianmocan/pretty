@@ -182,6 +182,9 @@ function setImageFields(map: Y.Map<unknown>, props: ImageBlockProps) {
   map.set('hue', props.hue)
   map.set('grayscale', props.grayscale)
   map.set('blur', props.blur)
+  map.set('rotation', props.rotation)
+  map.set('flipHorizontal', props.flipHorizontal)
+  map.set('flipVertical', props.flipVertical)
 }
 
 function findNodeMap(node: Y.Map<unknown>, id: string): Y.Map<unknown> | null {
@@ -302,6 +305,9 @@ function buildYNode(plain: LayoutNode): Y.Map<unknown> {
       hue: plain.hue ?? DEFAULT_IMAGE_BLOCK_PROPS.hue,
       grayscale: plain.grayscale ?? DEFAULT_IMAGE_BLOCK_PROPS.grayscale,
       blur: plain.blur ?? DEFAULT_IMAGE_BLOCK_PROPS.blur,
+      rotation: plain.rotation ?? DEFAULT_IMAGE_BLOCK_PROPS.rotation,
+      flipHorizontal: plain.flipHorizontal ?? DEFAULT_IMAGE_BLOCK_PROPS.flipHorizontal,
+      flipVertical: plain.flipVertical ?? DEFAULT_IMAGE_BLOCK_PROPS.flipVertical,
     })
   }
   return map

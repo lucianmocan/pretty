@@ -1343,6 +1343,9 @@ export function FrameNode({
             hue={previewedImageEffects?.hue ?? node.hue ?? 0}
             grayscale={previewedImageEffects?.grayscale ?? node.grayscale ?? 0}
             blur={previewedImageEffects?.blur ?? node.blur ?? 0}
+            rotation={previewedImageEffects?.rotation ?? node.rotation ?? 0}
+            flipHorizontal={previewedImageEffects?.flipHorizontal ?? node.flipHorizontal ?? false}
+            flipVertical={previewedImageEffects?.flipVertical ?? node.flipVertical ?? false}
             onUploaded={(url, fileName) => {
               const name = baseFileName(fileName)
               updateImageProps(getYDoc(docId).doc, node.id, {

@@ -31,6 +31,9 @@ interface ImageBlockProps {
   hue: number
   grayscale: number
   blur: number
+  rotation: number
+  flipHorizontal: boolean
+  flipVertical: boolean
   onUploaded: (url: string, fileName: string) => void
   // A PDF needs page selection first (see PdfPagePickerDialog), so it never
   // goes through handleFile/onUploaded directly -- this hands it up instead
@@ -64,6 +67,9 @@ export function ImageBlock({
   hue,
   grayscale,
   blur,
+  rotation,
+  flipHorizontal,
+  flipVertical,
   onUploaded,
   onPdfSelected,
 }: ImageBlockProps) {
@@ -180,6 +186,9 @@ export function ImageBlock({
       hue={hue}
       grayscale={grayscale}
       blur={blur}
+      rotation={rotation}
+      flipHorizontal={flipHorizontal}
+      flipVertical={flipVertical}
       onLoad={() => setLoadedSrc(resolvedSrc)}
       onError={() => setLoadedSrc(resolvedSrc)}
       overlay={overlay}

@@ -192,6 +192,9 @@ export interface LayoutNode {
   hue?: number
   grayscale?: number
   blur?: number
+  rotation?: number
+  flipHorizontal?: boolean
+  flipVertical?: boolean
 }
 
 export type TextFontSource = 'local' | 'google' | 'system'
@@ -289,6 +292,13 @@ export interface ImageBlockProps {
   hue: number
   grayscale: number
   blur: number
+  // Degrees, normalized to [0, 360). A pure visual transform -- it does not
+  // affect the frame's own stored width/height, crop window, or resize
+  // handles, which all keep operating on the un-rotated box (see
+  // components/canvas/image-visual.tsx's frame-level transform).
+  rotation: number
+  flipHorizontal: boolean
+  flipVertical: boolean
 }
 
 export const DEFAULT_IMAGE_BLOCK_PROPS: ImageBlockProps = {
@@ -311,6 +321,9 @@ export const DEFAULT_IMAGE_BLOCK_PROPS: ImageBlockProps = {
   hue: 0,
   grayscale: 0,
   blur: 0,
+  rotation: 0,
+  flipHorizontal: false,
+  flipVertical: false,
 }
 
 export const DEFAULT_FRAME_PROPS: FrameProps = {

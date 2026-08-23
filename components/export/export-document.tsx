@@ -122,6 +122,9 @@ function renderNode(
               hue={node.hue}
               grayscale={node.grayscale}
               blur={node.blur}
+              rotation={node.rotation}
+              flipHorizontal={node.flipHorizontal}
+              flipVertical={node.flipVertical}
             />
           )}
         </div>

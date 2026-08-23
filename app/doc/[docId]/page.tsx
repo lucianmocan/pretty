@@ -18,7 +18,8 @@ import { InspectorPanel } from '@/components/canvas/inspector-panel'
 import { ZoomControls } from '@/components/canvas/zoom-controls'
 import { CanvasToolbar } from '@/components/canvas/canvas-toolbar'
 import { preloadLayoutTree, useLayoutTree } from '@/lib/use-layout-tree'
-import { getYDoc, getUndoManager } from '@/lib/yjs/doc-store'
+import { getYDoc, getUndoManager, blockFragmentName } from '@/lib/yjs/doc-store'
+import { setStaticBlockPlainText } from '@/lib/tiptap/static-block-document'
 import { BrowserExportSurfaces } from '@/components/export/browser-export-surfaces'
 import { createBrowserExport, waitForExportSurfaces } from '@/lib/browser-export'
 import { getExportPreferences } from '@/lib/app-preferences'
@@ -668,15 +669,38 @@ export default function DocumentEditorPage() {
   // One guarded keyboard dispatcher owns canvas-level shortcuts. Editors,
   // form fields, and dialogs keep their native key handling.
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
+    function isTypingInField() {
       const active = document.activeElement
       const tag = active?.tagName
-      const isTyping =
+      return (
         tag === 'INPUT' ||
         tag === 'TEXTAREA' ||
         tag === 'SELECT' ||
         active?.getAttribute('contenteditable') === 'true'
-      const dialogOpen = Boolean(document.querySelector('[data-slot="dialog-content"], [data-slot="alert-dialog-content"]'))
+      )
+    }
+    function isDialogOpen() {
+      return Boolean(document.querySelector('[data-slot="dialog-content"], [data-slot="alert-dialog-content"]'))
+    }
+    // Pasting plain text with nothing focused (i.e. not into an already-open
+    // editor, which keeps its own native paste handling) drops a new text
+    // block onto the canvas with that text -- the Yjs fragment is seeded
+    // directly rather than waiting for an editor to mount, since the block
+    // doesn't have one yet.
+    function onPaste(e: ClipboardEvent) {
+      if (isTypingInField() || isDialogOpen() || !activePageId) return
+      const text = e.clipboardData?.getData('text/plain')
+      if (!text) return
+      e.preventDefault()
+      const doc = getYDoc(activePageId).doc
+      const id = addBlock(doc, ROOT_ID, 'text')
+      setStaticBlockPlainText(doc.getXmlFragment(blockFragmentName(id)), text)
+      handleSelectionChange([id])
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      const active = document.activeElement
+      const isTyping = isTypingInField()
+      const dialogOpen = isDialogOpen()
 
       if (e.code === 'Space' && !isTyping && !dialogOpen) {
         spacePressedRef.current = true
@@ -775,9 +799,11 @@ export default function DocumentEditorPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('paste', onPaste)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('paste', onPaste)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIds, activePageId, tree, editingId])

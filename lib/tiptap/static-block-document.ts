@@ -55,6 +55,21 @@ export function findMatchesInStaticBlock(
   return findMatchesInDocument(currentDocument(fragment).doc, query)
 }
 
+/**
+ * Replaces a block's entire content with plain text, one paragraph per
+ * line -- used to seed a brand-new text block (e.g. pasting onto the
+ * canvas) without needing a mounted Tiptap editor instance first.
+ */
+export function setStaticBlockPlainText(fragment: Y.XmlFragment, text: string) {
+  const current = currentDocument(fragment)
+  const lines = text.split(/\r\n?|\n/)
+  const paragraphs = lines.map((line) =>
+    line.length > 0 ? schema.nodes.paragraph.create(null, schema.text(line)) : schema.nodes.paragraph.create()
+  )
+  const nextDoc = schema.node('doc', null, paragraphs.length > 0 ? paragraphs : [schema.nodes.paragraph.create()])
+  commitDocument(fragment, nextDoc, current.meta)
+}
+
 export function replaceMatchInStaticBlock(
   fragment: Y.XmlFragment,
   match: LocalMatch,

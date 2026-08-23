@@ -53,6 +53,9 @@ import {
   RectangleHorizontal,
   Lock,
   LockOpen,
+  RotateCw,
+  FlipHorizontal2,
+  FlipVertical2,
 } from 'lucide-react'
 import type {
   LayoutNode,
@@ -2342,6 +2345,56 @@ export function InspectorPanel({
             >
               <RotateCcw /> Reset adjustments
             </Button>
+          </div>
+
+          <Separator />
+          <div className="scripture-inspector-section">
+            <h3>Rotate &amp; flip</h3>
+            <div className="scripture-image-adjustments">
+              <ImageAdjustmentControl
+                label="Rotation"
+                value={effects.rotation}
+                min={0}
+                max={359}
+                unit="°"
+                onPreview={(value) => previewImageEffect('rotation', value)}
+                onChange={(rotation) => updateImageProps(doc, node.id, { rotation })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Toggle
+                variant="outline"
+                size="sm"
+                className="w-full justify-start data-[state=on]:border-primary/30 data-[state=on]:bg-primary/10 data-[state=on]:text-primary"
+                pressed={effects.flipHorizontal}
+                aria-label={effects.flipHorizontal ? 'Unflip horizontally' : 'Flip horizontally'}
+                title={effects.flipHorizontal ? 'Unflip horizontally' : 'Flip horizontally'}
+                onPressedChange={(pressed) => updateImageProps(doc, node.id, { flipHorizontal: pressed })}
+              >
+                <FlipHorizontal2 /> Flip H
+              </Toggle>
+              <Toggle
+                variant="outline"
+                size="sm"
+                className="w-full justify-start data-[state=on]:border-primary/30 data-[state=on]:bg-primary/10 data-[state=on]:text-primary"
+                pressed={effects.flipVertical}
+                aria-label={effects.flipVertical ? 'Unflip vertically' : 'Flip vertically'}
+                title={effects.flipVertical ? 'Unflip vertically' : 'Flip vertically'}
+                onPressedChange={(pressed) => updateImageProps(doc, node.id, { flipVertical: pressed })}
+              >
+                <FlipVertical2 /> Flip V
+              </Toggle>
+            </div>
+            {(effects.rotation !== 0 || effects.flipHorizontal || effects.flipVertical) && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="scripture-image-reset-adjustments"
+                onClick={() => updateImageProps(doc, node.id, { rotation: 0, flipHorizontal: false, flipVertical: false })}
+              >
+                <RotateCw /> Reset rotation
+              </Button>
+            )}
           </div>
 
           <Separator />

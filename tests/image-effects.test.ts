@@ -11,8 +11,28 @@ test('image adjustments default to a visually neutral state', () => {
     hue: 0,
     grayscale: 0,
     blur: 0,
+    rotation: 0,
+    flipHorizontal: false,
+    flipVertical: false,
   })
   assert.deepEqual(imageEffectStyles({}), { frame: {}, image: {} })
+})
+
+test('rotation and flip produce a combined transform on the frame, not the image filter', () => {
+  assert.deepEqual(imageEffectStyles({ rotation: 90, flipHorizontal: true }), {
+    frame: { transform: 'rotate(90deg) scaleX(-1)' },
+    image: {},
+  })
+  assert.deepEqual(imageEffectStyles({ flipHorizontal: true, flipVertical: true }), {
+    frame: { transform: 'scaleX(-1) scaleY(-1)' },
+    image: {},
+  })
+})
+
+test('rotation wraps around 360 instead of clamping', () => {
+  assert.equal(normalizeImageEffects({ rotation: -10 }).rotation, 350)
+  assert.equal(normalizeImageEffects({ rotation: 370 }).rotation, 10)
+  assert.equal(normalizeImageEffects({ rotation: Number.NaN }).rotation, 0)
 })
 
 test('image adjustments produce non-destructive CSS shared by canvas and export', () => {
@@ -44,5 +64,8 @@ test('invalid image adjustments are clamped before reaching CSS', () => {
     hue: 0,
     grayscale: 0,
     blur: 20,
+    rotation: 0,
+    flipHorizontal: false,
+    flipVertical: false,
   })
 })
