@@ -1,5 +1,12 @@
 const GRID_SIZE = 8
 const SNAP_THRESHOLD = 6
+// Intentionally duplicates resize-geometry.ts's MIN_NODE_SIZE rather than
+// importing it -- this module is otherwise dependency-free, and its own test
+// suite (tests/canvas-snap.test.ts) runs under a plain Node ESM loader that
+// can't resolve this project's extensionless relative imports transitively
+// (see lib/yjs/doc-store.ts for the same constraint), unlike the real
+// Next.js/webpack build.
+const MIN_RESIZE_SIZE = 32
 
 export interface Box {
   x: number
@@ -172,4 +179,88 @@ export function snapPosition(
   }
 
   return { x, y, guides: { x: guideX, y: guideY } }
+}
+
+export interface ResizeSnapEdges {
+  left?: boolean
+  right?: boolean
+  top?: boolean
+  bottom?: boolean
+}
+
+export interface ResizeSnapResult {
+  x: number
+  y: number
+  width: number
+  height: number
+  guides: { x: number[]; y: number[] }
+}
+
+function nearestEdge(target: number, siblingEdges: number[], threshold: number): number | null {
+  let best: { edge: number; distance: number } | null = null
+  for (const edge of siblingEdges) {
+    const distance = Math.abs(edge - target)
+    if (distance <= threshold && (!best || distance < best.distance)) best = { edge, distance }
+  }
+  return best?.edge ?? null
+}
+
+/**
+ * Snaps only the edge(s) actually being dragged (per `edges`) to the nearest
+ * sibling edge within `threshold` -- the resize equivalent of snapPosition's
+ * "smart guides", scoped down to plain edge-to-edge matching (no centers or
+ * equal-gap candidates, unlike move-drag) since "line this box's edge up
+ * with that box's edge" is the concrete thing being resized here. A fixed
+ * (non-dragged) edge is never moved by this -- snapping the right edge, for
+ * instance, only ever changes `width`, never `x`.
+ */
+export function snapResize(
+  box: Box,
+  edges: ResizeSnapEdges,
+  siblings: Box[],
+  threshold = SNAP_THRESHOLD
+): ResizeSnapResult {
+  let { x, y, width, height } = box
+  const guideX: number[] = []
+  const guideY: number[] = []
+
+  if (edges.left || edges.right) {
+    const verticalEdges = siblings.flatMap((sibling) => [sibling.x, sibling.x + sibling.width])
+    if (edges.right) {
+      const matched = nearestEdge(x + width, verticalEdges, threshold)
+      if (matched != null && matched - x >= MIN_RESIZE_SIZE) {
+        width = matched - x
+        guideX.push(matched)
+      }
+    }
+    if (edges.left) {
+      const matched = nearestEdge(x, verticalEdges, threshold)
+      if (matched != null && x + width - matched >= MIN_RESIZE_SIZE) {
+        width = x + width - matched
+        x = matched
+        guideX.push(matched)
+      }
+    }
+  }
+
+  if (edges.top || edges.bottom) {
+    const horizontalEdges = siblings.flatMap((sibling) => [sibling.y, sibling.y + sibling.height])
+    if (edges.bottom) {
+      const matched = nearestEdge(y + height, horizontalEdges, threshold)
+      if (matched != null && matched - y >= MIN_RESIZE_SIZE) {
+        height = matched - y
+        guideY.push(matched)
+      }
+    }
+    if (edges.top) {
+      const matched = nearestEdge(y, horizontalEdges, threshold)
+      if (matched != null && y + height - matched >= MIN_RESIZE_SIZE) {
+        height = y + height - matched
+        y = matched
+        guideY.push(matched)
+      }
+    }
+  }
+
+  return { x, y, width, height, guides: { x: guideX, y: guideY } }
 }

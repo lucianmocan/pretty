@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { snapPosition } from '../lib/layout/canvas-snap.ts'
+import { snapPosition, snapResize } from '../lib/layout/canvas-snap.ts'
 
 test('chooses the nearest sibling alignment instead of the last nearby match', () => {
   const result = snapPosition(
@@ -83,4 +83,89 @@ test('snaps to equal gaps on both sides inside an opening', () => {
 
   assert.equal(result.x, 70)
   assert.deepEqual(result.guides.x, [40, 120])
+})
+
+test('resize: dragging the east edge snaps width to a sibling edge, leaving x untouched', () => {
+  // Right edge (target) starts at 10 + 96 = 106 -- a sibling whose left
+  // edge is at 110 is within the default threshold of 6.
+  const result = snapResize(
+    { x: 10, y: 10, width: 96, height: 40 },
+    { right: true },
+    [{ x: 110, y: 0, width: 50, height: 20 }]
+  )
+
+  assert.equal(result.x, 10)
+  assert.equal(result.width, 100)
+  assert.deepEqual(result.guides, { x: [110], y: [] })
+})
+
+test('resize: dragging the west edge snaps the left edge, keeping the opposite edge fixed', () => {
+  // Right edge starts at 110 + 96 = 206 and must stay put -- only the left
+  // edge (target 110) moves, to the sibling's left edge at 108 (within the
+  // default threshold of 6). New width is the now-fixed right edge (206)
+  // minus the snapped x (108).
+  const result = snapResize(
+    { x: 110, y: 10, width: 96, height: 40 },
+    { left: true },
+    [{ x: 108, y: 0, width: 50, height: 20 }]
+  )
+
+  assert.equal(result.x, 108)
+  assert.equal(result.width, 98)
+  assert.deepEqual(result.guides, { x: [108], y: [] })
+})
+
+test('resize: a corner drag can snap both axes independently', () => {
+  const result = snapResize(
+    { x: 0, y: 0, width: 96, height: 46 },
+    { right: true, bottom: true },
+    [{ x: 40, y: 40, width: 60, height: 10 }]
+  )
+
+  assert.equal(result.width, 100)
+  assert.equal(result.height, 50)
+  assert.deepEqual(result.guides, { x: [100], y: [50] })
+})
+
+test('resize: a non-dragged edge is never consulted, even when it would otherwise match', () => {
+  // The sibling's edges sit exactly on this box's TOP (y=20) -- an obvious
+  // match if `top` were being dragged. Only `bottom` is active here, so
+  // that match must be ignored entirely: no y change, no guide.
+  const result = snapResize(
+    { x: 0, y: 20, width: 50, height: 30 },
+    { bottom: true },
+    [{ x: 0, y: 20, width: 50, height: 1 }]
+  )
+
+  assert.equal(result.y, 20)
+  assert.equal(result.height, 30)
+  assert.deepEqual(result.guides, { x: [], y: [] })
+})
+
+test('resize: a match outside the threshold is ignored', () => {
+  const result = snapResize(
+    { x: 0, y: 0, width: 90, height: 40 },
+    { right: true },
+    [{ x: 200, y: 0, width: 10, height: 10 }],
+    6
+  )
+
+  assert.equal(result.width, 90)
+  assert.deepEqual(result.guides.x, [])
+})
+
+test('resize: a snap that would shrink the box below the minimum size is rejected', () => {
+  const result = snapResize(
+    // Right edge (target) is at 10 + 25 = 35.
+    { x: 10, y: 0, width: 25, height: 40 },
+    { right: true },
+    // The sibling's left edge (x=33) is within the default threshold of 35,
+    // but snapping there would make width 33 - 10 = 23, under MIN_NODE_SIZE
+    // (32) -- this candidate must be skipped, leaving width unchanged. Its
+    // right edge (133) is far outside the threshold either way.
+    [{ x: 33, y: 0, width: 100, height: 5 }]
+  )
+
+  assert.equal(result.width, 25)
+  assert.deepEqual(result.guides.x, [])
 })

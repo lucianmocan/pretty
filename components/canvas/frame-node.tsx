@@ -22,7 +22,7 @@ import {
   contentOverflowStyle,
   textBlockDecorationStyle,
 } from '@/lib/layout/frame-style'
-import { snapPosition } from '@/lib/layout/canvas-snap'
+import { snapPosition, snapResize, type ResizeSnapEdges } from '@/lib/layout/canvas-snap'
 import { BlockEditor } from '@/components/editor/block-editor'
 import { getYDoc } from '@/lib/yjs/doc-store'
 import {
@@ -44,7 +44,7 @@ import { Callout } from './callout'
 import { ImageBlock } from './image-block'
 import { subscribeGroupDrag, getGroupDragOffset, setGroupDragOffsets } from './group-drag-store'
 import { baseFileName } from '@/lib/images/client'
-import type { PositionPatch, SizePatch } from '@/lib/layout/resize-geometry'
+import type { PositionPatch, ResizeAxis, SizePatch } from '@/lib/layout/resize-geometry'
 import type { PageNumberSettings } from '@/lib/documents/manifest'
 import { CanvasPageNumber } from '@/components/canvas/canvas-page-number'
 import { useGeometryActions } from './geometry-registry'
@@ -119,6 +119,15 @@ function classNames(...parts: Array<string | false | undefined>) {
 const DRAG_MIME = 'application/x-scripture-node-id'
 const MOVE_DRAG_THRESHOLD = 3
 const SNAP_THRESHOLD_PX = 6
+
+function resizeAxisToEdges(axis: ResizeAxis): ResizeSnapEdges {
+  return {
+    left: axis === 'w' || axis === 'nw' || axis === 'sw',
+    right: axis === 'e' || axis === 'ne' || axis === 'se',
+    top: axis === 'n' || axis === 'ne' || axis === 'nw',
+    bottom: axis === 's' || axis === 'se' || axis === 'sw',
+  }
+}
 
 function suppressNextClick() {
   const suppress = (event: MouseEvent) => {
@@ -597,6 +606,11 @@ export function FrameNode({
   } | null>(null)
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
   const elementRef = useRef<HTMLDivElement>(null)
+  // Sibling boxes for resize-edge snapping, measured once per resize gesture
+  // (siblings don't move while THIS node resizes, so there's no need to
+  // re-measure on every pointer move) and cleared once the gesture ends --
+  // see the resizeHandles onResize/onCommit handlers below.
+  const resizeSiblingsRef = useRef<Array<{ x: number; y: number; width: number; height: number }> | null>(null)
 
   // Persist resolved theme chrome on the block so custom themes survive the
   // server-rendered print/export path, which cannot read browser-local theme
@@ -711,29 +725,105 @@ export function FrameNode({
   // no actual effect. Matches the Size section's own gating in
   // inspector-panel.tsx.
   const rootResizeDisabled = isRoot && (node.pageSize ?? 'content') !== 'content'
+  const resizePreserveAspectRatio =
+    node.kind === 'image' && Boolean(node.src) && (node.aspectRatioLocked ?? true)
+
+  // Sibling boxes, measured once per resize gesture (see resizeSiblingsRef's
+  // own comment) -- also seeds dragParentGeometry so the snap guide portal
+  // (shared with move-drag, see guideOverlay below) knows where to render.
+  function measureResizeSiblings() {
+    if (resizeSiblingsRef.current) return resizeSiblingsRef.current
+    const el = elementRef.current
+    const parentEl = el?.parentElement
+    if (!el || !parentEl) {
+      resizeSiblingsRef.current = []
+      return resizeSiblingsRef.current
+    }
+    const parentRect = parentEl.getBoundingClientRect()
+    const scrollLeft = parentEl.scrollLeft
+    const scrollTop = parentEl.scrollTop
+    const siblingEls = Array.from(parentEl.querySelectorAll<HTMLElement>(':scope > [data-node-id]')).filter(
+      (sib) => sib !== el
+    )
+    resizeSiblingsRef.current = siblingEls.map((sib) => {
+      const r = sib.getBoundingClientRect()
+      return {
+        x: (r.left - parentRect.left) / zoom + scrollLeft,
+        y: (r.top - parentRect.top) / zoom + scrollTop,
+        width: r.width / zoom,
+        height: r.height / zoom,
+      }
+    })
+    setDragParentGeometry({ rect: parentRect, scrollLeft, scrollTop })
+    return resizeSiblingsRef.current
+  }
+
+  function endResizeSnap() {
+    resizeSiblingsRef.current = null
+    setGuides(null)
+    setDragParentGeometry(null)
+  }
+
+  // Snaps whichever edge(s) `axis` is actually moving to nearby sibling
+  // edges (see lib/layout/canvas-snap.ts's snapResize) -- skipped for
+  // flex-flow children (no x/y to snap against siblings the same way) and
+  // aspect-ratio-locked resizes (adjusting only one edge would break the
+  // locked ratio without also recomputing the other dimension).
+  function applyResizeSnap(
+    size: SizePatch,
+    position: PositionPatch | undefined,
+    axis: ResizeAxis
+  ): { size: SizePatch; position?: PositionPatch } {
+    if (!isCanvasChild || resizePreserveAspectRatio) return { size, position }
+    const edges = resizeAxisToEdges(axis)
+    const box = {
+      x: position?.x ?? node.x ?? 0,
+      y: position?.y ?? node.y ?? 0,
+      width: size.width ?? node.width ?? 0,
+      height: size.height ?? node.height ?? 0,
+    }
+    const snapped = snapResize(
+      box,
+      edges,
+      measureResizeSiblings(),
+      SNAP_THRESHOLD_PX / Math.max(zoom, MIN_CANVAS_ZOOM)
+    )
+    setGuides(snapped.guides.x.length > 0 || snapped.guides.y.length > 0 ? snapped.guides : null)
+
+    const nextSize: SizePatch = { ...size }
+    const nextPosition: PositionPatch = { ...position }
+    if (edges.left || edges.right) nextSize.width = snapped.width
+    if (edges.top || edges.bottom) nextSize.height = snapped.height
+    if (edges.left) nextPosition.x = snapped.x
+    if (edges.top) nextPosition.y = snapped.y
+    return { size: nextSize, position: Object.keys(nextPosition).length > 0 ? nextPosition : undefined }
+  }
+
   const resizeHandles = isOnlySelected && !rootResizeDisabled && (
     <ResizeHandles
       targetRef={elementRef}
-      onResize={(size, position) => {
+      onResize={(rawSize, rawPosition, axis) => {
+        const { size, position } = applyResizeSnap(rawSize, rawPosition, axis)
         setLiveSize(size)
         if (position) setLivePosition(position)
       }}
-      onCommit={(size, position) => {
+      onCommit={(rawSize, rawPosition, axis) => {
+        const { size, position } = applyResizeSnap(rawSize, rawPosition, axis)
         suppressNextClick()
         setLiveSize(null)
         setLivePosition(null)
+        endResizeSnap()
         onResizeNode(node.id, size, position)
       }}
       onCancel={() => {
         setLiveSize(null)
         setLivePosition(null)
+        endResizeSnap()
       }}
       zoom={zoom}
       active={pageActive}
       position={isCanvasChild ? { x: node.x ?? 0, y: node.y ?? 0 } : undefined}
-      preserveAspectRatio={
-        node.kind === 'image' && Boolean(node.src) && (node.aspectRatioLocked ?? true)
-      }
+      preserveAspectRatio={resizePreserveAspectRatio}
     />
   )
 

@@ -13,8 +13,12 @@ import { MIN_CANVAS_ZOOM } from '@/lib/layout/canvas-zoom'
 
 interface ResizeHandlesProps {
   targetRef: React.RefObject<HTMLElement | null>
-  onResize: (size: SizePatch, position?: PositionPatch) => void
-  onCommit: (size: SizePatch, position?: PositionPatch) => void
+  // `axis` identifies which edge(s) are actually moving -- callers that snap
+  // the resized box to nearby sibling edges need it to know which side(s)
+  // of the box are eligible to snap (see lib/layout/canvas-snap.ts's
+  // snapResize, the resize equivalent of move-drag's snapPosition).
+  onResize: (size: SizePatch, position: PositionPatch | undefined, axis: ResizeAxis) => void
+  onCommit: (size: SizePatch, position: PositionPatch | undefined, axis: ResizeAxis) => void
   onCancel: () => void
   // Stored canvas coordinates are authoritative. DOM offsets are not: they
   // include a scroll container's current scrollLeft/scrollTop and can also
@@ -142,7 +146,7 @@ export function ResizeHandles({
         const result = compute(ev)
         if (!result || !dragState.current?.moved) return
         ev.preventDefault()
-        onResize(result.size, result.position)
+        onResize(result.size, result.position, axis)
       }
 
       const onUp = (ev: PointerEvent) => {
@@ -151,7 +155,7 @@ export function ResizeHandles({
         const moved = dragState.current?.moved ?? false
         cleanup()
         dragState.current = null
-        if (result && moved) onCommit(result.size, result.position)
+        if (result && moved) onCommit(result.size, result.position, axis)
         else onCancel()
       }
 
