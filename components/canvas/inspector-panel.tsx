@@ -54,6 +54,7 @@ import {
   Lock,
   LockOpen,
   RotateCw,
+  Maximize,
   FlipHorizontal2,
   FlipVertical2,
 } from 'lucide-react'
@@ -109,6 +110,7 @@ import {
   updateImageProps,
   updateNodeSize,
   updateNodePosition,
+  updateNodeGeometry,
   addCallout,
   groupNodes,
   ungroupNode,
@@ -549,6 +551,30 @@ function SizeSection({
       setResettingRatio(false)
     }
   }
+
+  // Scales the image to the largest size that fits entirely within the
+  // canvas (root frame) bounds -- same "contain" fit `object-fit: contain`
+  // uses -- and centers it there. Reads the root's live measured geometry
+  // (works regardless of page size mode: content, A4, letter, custom) rather
+  // than its stored width/height, which is only meaningful in content mode.
+  const fitImageToCanvas = () => {
+    if (!isImage) return
+    const ratio = imageAspectRatio()
+    if (!ratio) return
+    const canvasBox = geometry.get(ROOT_ID)
+    const canvasWidth = canvasBox?.width ?? DEFAULT_CANVAS_WIDTH
+    const canvasHeight = canvasBox?.height ?? DEFAULT_CANVAS_HEIGHT
+    const canvasRatio = canvasWidth / canvasHeight
+    const width = ratio > canvasRatio ? canvasWidth : canvasHeight * ratio
+    const height = ratio > canvasRatio ? canvasWidth / ratio : canvasHeight
+    updateNodeGeometry(
+      doc,
+      node.id,
+      { width, height },
+      { x: (canvasWidth - width) / 2, y: (canvasHeight - height) / 2 }
+    )
+  }
+
   const content = (
     <>
       {!bare && <h3>Size</h3>}
@@ -590,6 +616,15 @@ function SizeSection({
             onClick={() => void resetImageRatio()}
           >
             <RotateCcw /> {resettingRatio ? 'Resetting…' : 'Reset ratio'}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="col-span-2 w-full justify-start"
+            disabled={!node.src}
+            onClick={fitImageToCanvas}
+          >
+            <Maximize /> Fit to canvas
           </Button>
         </div>
       )}
@@ -2318,6 +2353,9 @@ export function InspectorPanel({
           </div>
 
           <Separator />
+          <SizeSection node={node} docId={docId} imageSrc={cropDialogSrc} />
+
+          <Separator />
           <div className="scripture-inspector-section">
             <h3>Adjustments</h3>
             <div className="scripture-image-adjustments">
@@ -2462,9 +2500,6 @@ export function InspectorPanel({
               </div>
             )}
           </div>
-
-          <Separator />
-          <SizeSection node={node} docId={docId} imageSrc={cropDialogSrc} />
         </CardContent>
         <ImageCropDialog
           request={cropRequest?.nodeId === node.id ? cropRequest : null}
