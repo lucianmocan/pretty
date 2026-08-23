@@ -1,5 +1,7 @@
 import * as Y from 'yjs'
+import type { JSONContent } from '@tiptap/core'
 import { blockFragmentName, LAYOUT_MAP, LAYOUT_MUTATION_ORIGIN } from './doc-store'
+import { staticBlockJSON, setStaticBlockContent } from '@/lib/tiptap/static-block-document'
 import {
   DEFAULT_FRAME_PROPS,
   DEFAULT_ROOT_FRAME_PROPS,
@@ -479,6 +481,82 @@ export function duplicateNode(doc: Y.Doc, id: string): string | null {
   }, LAYOUT_MUTATION_ORIGIN)
 
   return plan.node.id
+}
+
+// In-app clipboard for Cmd/Ctrl+C/X/V on canvas nodes -- deliberately not the
+// system clipboard (no HTML/plain-text representation would round-trip a
+// node's layout + rich text faithfully); this only needs to support copy and
+// paste within the same running session, same as most canvas/design apps'
+// internal object clipboards.
+//
+// Each entry keeps the ORIGINAL (unmodified) node snapshot plus its content
+// captured as plain ProseMirror JSON, keyed by their ORIGINAL ids -- not
+// re-keyed yet. Re-keying (via planNodeDuplicate, which mints fresh random
+// ids on every call) happens fresh on each paste, so pasting the same
+// clipboard repeatedly produces independent nodes instead of colliding ids.
+// Content is captured as plain JSON rather than cloned Y types: a cloned
+// Y.XmlText/Y.XmlElement is only readable once integrated into a doc (see
+// Y.XmlText.clone()'s own doc comment), so a clone held across a possibly
+// multi-paste gesture can't itself be safely re-cloned on each paste -- see
+// setStaticBlockContent's doc comment in lib/tiptap/static-block-document.ts.
+interface ClipboardEntry {
+  node: LayoutNode
+  content: Map<string, JSONContent>
+}
+let nodeClipboard: ClipboardEntry[] | null = null
+
+export function hasClipboardContent(): boolean {
+  return Boolean(nodeClipboard && nodeClipboard.length > 0)
+}
+
+export function copyNodesToClipboard(doc: Y.Doc, ids: string[]) {
+  const root = ensureRootFrame(doc)
+  const entries: ClipboardEntry[] = []
+  for (const id of ids) {
+    if (id === ROOT_ID) continue
+    const map = findNodeMap(root, id)
+    if (!map) continue
+    const node = map.toJSON() as LayoutNode
+    const content = new Map<string, JSONContent>()
+    const collect = (current: LayoutNode) => {
+      if (current.kind === 'code' || current.kind === 'text') {
+        const fragment = doc.getXmlFragment(blockFragmentName(current.id))
+        content.set(current.id, staticBlockJSON(fragment))
+      }
+      current.children?.forEach(collect)
+    }
+    collect(node)
+    entries.push({ node, content })
+  }
+  nodeClipboard = entries.length > 0 ? entries : null
+}
+
+export function pasteClipboard(doc: Y.Doc, parentId: string): string[] {
+  if (!nodeClipboard) return []
+  const root = ensureRootFrame(doc)
+  const parent = findNodeMap(root, parentId)
+  if (!parent) return []
+  const isCanvas = parent.get('childLayout') === 'canvas'
+  const pastedIds: string[] = []
+
+  doc.transact(() => {
+    const children = parent.get('children') as Y.Array<Y.Map<unknown>>
+    for (const entry of nodeClipboard!) {
+      const plan = planNodeDuplicate(entry.node, {
+        offset: isCanvas ? { x: 24, y: 24 } : undefined,
+        resetPosition: !isCanvas,
+      })
+      for (const { sourceId, duplicateId } of plan.contentPairs) {
+        const storedContent = entry.content.get(sourceId)
+        if (!storedContent) continue
+        setStaticBlockContent(doc.getXmlFragment(blockFragmentName(duplicateId)), storedContent)
+      }
+      children.push([buildYNode(plan.node)])
+      pastedIds.push(plan.node.id)
+    }
+  }, LAYOUT_MUTATION_ORIGIN)
+
+  return pastedIds
 }
 
 /**

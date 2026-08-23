@@ -27,6 +27,9 @@ import {
   moveNode,
   moveNodeToEdge,
   duplicateNode,
+  copyNodesToClipboard,
+  pasteClipboard,
+  hasClipboardContent,
   removeNode,
   moveNodeBeforeSibling,
   updateNodeGeometry,
@@ -733,6 +736,36 @@ export default function DocumentEditorPage() {
           .map((id) => duplicateNode(getYDoc(activePageId).doc, id))
           .filter((id): id is string => Boolean(id))
         if (next.length > 0) handleSelectionChange(next)
+        return
+      }
+      if (command && e.key.toLowerCase() === 'c') {
+        if (!activePageId) return
+        const ids = selectedIds.filter((id) => id !== ROOT_ID)
+        if (ids.length === 0) return
+        e.preventDefault()
+        copyNodesToClipboard(getYDoc(activePageId).doc, ids)
+        return
+      }
+      if (command && e.key.toLowerCase() === 'x') {
+        if (!activePageId) return
+        const ids = selectedIds.filter((id) => id !== ROOT_ID)
+        if (ids.length === 0) return
+        e.preventDefault()
+        copyNodesToClipboard(getYDoc(activePageId).doc, ids)
+        handleRemoveMany(ids)
+        return
+      }
+      if (command && e.key.toLowerCase() === 'v') {
+        if (!activePageId || !tree || !hasClipboardContent()) return
+        e.preventDefault()
+        // Paste into the parent of whatever's currently selected (or the
+        // selected frame itself), same target logic Cmd+A already uses --
+        // not necessarily the parent the copied node(s) came from, since
+        // selection (and even the page) may have changed since copying.
+        const selected = findNode(tree, selectedIds[0] ?? ROOT_ID)
+        const parent = selected?.kind === 'frame' ? selected : selected ? findParent(tree, selected.id) : null
+        const pasted = pasteClipboard(getYDoc(activePageId).doc, parent?.id ?? ROOT_ID)
+        if (pasted.length > 0) handleSelectionChange(pasted)
         return
       }
       if (command && e.key.toLowerCase() === 'a') {

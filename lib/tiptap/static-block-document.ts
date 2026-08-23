@@ -1,6 +1,6 @@
 'use client'
 
-import { getSchema } from '@tiptap/core'
+import { getSchema, type JSONContent } from '@tiptap/core'
 import { EditorState } from '@tiptap/pm/state'
 import {
   initProseMirrorDoc,
@@ -67,6 +67,24 @@ export function setStaticBlockPlainText(fragment: Y.XmlFragment, text: string) {
     line.length > 0 ? schema.nodes.paragraph.create(null, schema.text(line)) : schema.nodes.paragraph.create()
   )
   const nextDoc = schema.node('doc', null, paragraphs.length > 0 ? paragraphs : [schema.nodes.paragraph.create()])
+  commitDocument(fragment, nextDoc, current.meta)
+}
+
+/**
+ * Replaces a block's entire content with a previously captured ProseMirror
+ * JSON document (see staticBlockJSON) -- used to paste a copied block's rich
+ * content into a freshly created block's fragment. Deliberately goes through
+ * plain JSON rather than cloning the original's Y types directly: a cloned
+ * Y.XmlText/Y.XmlElement is only readable once integrated into a doc (per
+ * Yjs's own Y.XmlText.clone() doc comment), so a clone that's held in memory
+ * across a copy/paste gesture -- possibly pasted more than once -- can't
+ * itself be safely re-cloned each time. A plain JSON snapshot has no such
+ * lifecycle and can be materialized into a fresh fragment as many times as
+ * needed.
+ */
+export function setStaticBlockContent(fragment: Y.XmlFragment, document: JSONContent) {
+  const current = currentDocument(fragment)
+  const nextDoc = schema.nodeFromJSON(document)
   commitDocument(fragment, nextDoc, current.meta)
 }
 
