@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { ContextMenu as ContextMenuPrimitive, DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import {
@@ -36,6 +36,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ResizeHandles } from './resize-handles'
 import { Callout } from './callout'
 import { ImageBlock } from './image-block'
+import { subscribeGroupDrag, getGroupDragOffset, setGroupDragOffsets } from './group-drag-store'
 import { baseFileName } from '@/lib/images/client'
 import type { PositionPatch, SizePatch } from '@/lib/layout/resize-geometry'
 import type { PageNumberSettings } from '@/lib/documents/manifest'
@@ -668,6 +669,16 @@ export function FrameNode({
   const isAutoHeight = renderedNode.height == null
   const showSelectionControls = isOnlySelected && editingId !== node.id && !livePosition && !liveSize
 
+  // Non-null only while this node is being dragged along as part of a
+  // multi-select group drag started from a DIFFERENT selected sibling (see
+  // group-drag-store.ts's doc comment for why this goes through a shared
+  // store rather than direct DOM mutation).
+  const groupDragOffset = useSyncExternalStore(
+    subscribeGroupDrag,
+    () => getGroupDragOffset(node.id),
+    () => null
+  )
+
   const canvasPositionStyle: React.CSSProperties | undefined =
     !isRoot && parentChildLayout === 'canvas'
       ? {
@@ -682,8 +693,8 @@ export function FrameNode({
           // Per-axis fallback to the node's own stored value -- NOT to a
           // freshly re-measured DOM rect -- so a resize that only touches
           // one axis (e.g. dragging the w handle) never nudges the other.
-          left: (livePosition?.x ?? node.x) ?? 0,
-          top: (livePosition?.y ?? node.y) ?? 0,
+          left: ((livePosition?.x ?? node.x) ?? 0) + (groupDragOffset?.dx ?? 0),
+          top: ((livePosition?.y ?? node.y) ?? 0) + (groupDragOffset?.dy ?? 0),
         }
       : undefined
 
@@ -762,12 +773,14 @@ export function FrameNode({
 
     // Dragging one of several already-selected siblings moves the whole
     // group together. The other group members' FrameNode instances hold
-    // their own React state, unreachable from here, so their start
-    // position/element are read straight off the DOM (same technique as
-    // `siblings` above) and nudged directly via inline style during the
-    // gesture; each gets its own onRepositionNode call on release, which
-    // Yjs's UndoManager coalesces with the dragged node's own call into one
-    // undo step since they land in the same short burst.
+    // their own React state, unreachable from here, so their start position
+    // is read straight off the DOM (same technique as `siblings` above) and
+    // published to group-drag-store.ts, which every FrameNode subscribes to
+    // -- see that file's doc comment for why this goes through a shared
+    // store rather than mutating each member's DOM style directly. Each
+    // member gets its own onRepositionNode call on release, which Yjs's
+    // UndoManager coalesces with the dragged node's own call into one undo
+    // step since they land in the same short burst.
     const groupMembers = isSelected && selectedIds.length > 1
       ? siblingEls.flatMap((sib) => {
           const id = sib.dataset.nodeId
@@ -775,7 +788,6 @@ export function FrameNode({
           const r = sib.getBoundingClientRect()
           return [{
             id,
-            el: sib,
             startX: (r.left - parentRect.left) / zoom + startScrollLeft,
             startY: (r.top - parentRect.top) / zoom + startScrollTop,
           }]
@@ -832,17 +844,10 @@ export function FrameNode({
       if (!snapped) return
       setLivePosition({ x: snapped.x, y: snapped.y })
       setGuides(snapped.guides)
-      const dx = snapped.x - startX
-      const dy = snapped.y - startY
-      for (const member of groupMembers) {
-        member.el.style.left = `${member.startX + dx}px`
-        member.el.style.top = `${member.startY + dy}px`
-      }
-    }
-    const resetGroupMembers = () => {
-      for (const member of groupMembers) {
-        member.el.style.left = `${member.startX}px`
-        member.el.style.top = `${member.startY}px`
+      if (groupMembers.length > 0) {
+        const dx = snapped.x - startX
+        const dy = snapped.y - startY
+        setGroupDragOffsets(new Map(groupMembers.map((member) => [member.id, { dx, dy }])))
       }
     }
     const onUpPointer = (ev: PointerEvent) => {
@@ -860,16 +865,15 @@ export function FrameNode({
         for (const member of groupMembers) {
           onRepositionNode(member.id, { x: member.startX + dx, y: member.startY + dy })
         }
-      } else {
-        resetGroupMembers()
       }
+      if (groupMembers.length > 0) setGroupDragOffsets(null)
     }
     const cancel = () => {
       cleanup()
       setLivePosition(null)
       setGuides(null)
       setDragParentGeometry(null)
-      resetGroupMembers()
+      if (groupMembers.length > 0) setGroupDragOffsets(null)
     }
     const onPointerCancel = (ev: PointerEvent) => {
       if (ev.pointerId === pointerId) cancel()
