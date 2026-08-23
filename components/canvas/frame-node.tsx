@@ -1350,6 +1350,8 @@ export function FrameNode({
             rotation={previewedImageEffects?.rotation ?? node.rotation ?? 0}
             flipHorizontal={previewedImageEffects?.flipHorizontal ?? node.flipHorizontal ?? false}
             flipVertical={previewedImageEffects?.flipVertical ?? node.flipVertical ?? false}
+            tintColor={node.tintColor ?? null}
+            tintMode={node.tintMode ?? 'duotone'}
             onUploaded={(url, fileName) => {
               const name = baseFileName(fileName)
               updateImageProps(getYDoc(docId).doc, node.id, {

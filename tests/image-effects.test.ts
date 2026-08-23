@@ -14,6 +14,8 @@ test('image adjustments default to a visually neutral state', () => {
     rotation: 0,
     flipHorizontal: false,
     flipVertical: false,
+    tintColor: null,
+    tintMode: 'duotone',
   })
   assert.deepEqual(imageEffectStyles({}), { frame: {}, image: {} })
 })
@@ -67,5 +69,37 @@ test('invalid image adjustments are clamped before reaching CSS', () => {
     rotation: 0,
     flipHorizontal: false,
     flipVertical: false,
+    tintColor: null,
+    tintMode: 'duotone',
   })
+})
+
+function decodedTintFilter(styles: ReturnType<typeof imageEffectStyles>): string {
+  const filter = styles.image.filter as string
+  const match = filter.match(/url\("(.+)"\)/)
+  assert.ok(match, 'expected a url(...) filter')
+  return decodeURIComponent(match[1])
+}
+
+test('an invalid or missing tint color produces no filter', () => {
+  assert.deepEqual(imageEffectStyles({ tintColor: null }), { frame: {}, image: {} })
+  assert.deepEqual(imageEffectStyles({ tintColor: 'not-a-color' }), { frame: {}, image: {} })
+  assert.equal(normalizeImageEffects({ tintColor: 'not-a-color' }).tintColor, null)
+})
+
+test('silhouette tint forces a constant color regardless of source pixels, keeping alpha', () => {
+  const svg = decodedTintFilter(imageEffectStyles({ tintColor: '#ff0000', tintMode: 'silhouette' }))
+  assert.match(svg, /feColorMatrix type='matrix' values='0 0 0 0 1 {2}0 0 0 0 0 {2}0 0 0 0 0 {2}0 0 0 1 0'/)
+})
+
+test('duotone tint maps white to the full tint color and black to black', () => {
+  const svg = decodedTintFilter(imageEffectStyles({ tintColor: '#00ff00', tintMode: 'duotone' }))
+  // Row order is R,G,B,A -- green-only output means the R and B rows are all
+  // zero and the G row carries the standard luminance weights.
+  assert.match(svg, /feColorMatrix type='matrix' values='0 0 0 0 0 {2}0\.2126 0\.7152 0\.0722 0 0 {2}0 0 0 0 0 {2}0 0 0 1 0'/)
+})
+
+test('tintMode defaults to duotone for any unrecognized value', () => {
+  // @ts-expect-error -- exercising invalid input from outside TS's reach (e.g. legacy persisted data)
+  assert.equal(normalizeImageEffects({ tintColor: '#fff', tintMode: 'nonsense' }).tintMode, 'duotone')
 })

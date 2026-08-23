@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { clipPathForShape } from '@/lib/layout/image-shapes'
-import type { ImageClipShape } from '@/lib/layout/types'
+import type { ImageClipShape, ImageTintMode } from '@/lib/layout/types'
 import {
   hasImageCrop,
   imageSourceDimensions,
@@ -32,6 +32,8 @@ interface ImageVisualProps {
   rotation?: number
   flipHorizontal?: boolean
   flipVertical?: boolean
+  tintColor?: string | null
+  tintMode?: ImageTintMode
   onLoad?: () => void
   onError?: () => void
   overlay?: React.ReactNode
@@ -63,6 +65,8 @@ export function ImageVisual({
   rotation,
   flipHorizontal,
   flipVertical,
+  tintColor,
+  tintMode,
   onLoad,
   onError,
   overlay,
@@ -81,6 +85,8 @@ export function ImageVisual({
     rotation,
     flipHorizontal,
     flipVertical,
+    tintColor,
+    tintMode,
   })
   const frameStyle: CSSProperties = {
     ...effectStyles.frame,

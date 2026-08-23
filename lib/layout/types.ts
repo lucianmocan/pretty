@@ -195,6 +195,8 @@ export interface LayoutNode {
   rotation?: number
   flipHorizontal?: boolean
   flipVertical?: boolean
+  tintColor?: string | null
+  tintMode?: ImageTintMode
 }
 
 export type TextFontSource = 'local' | 'google' | 'system'
@@ -299,7 +301,19 @@ export interface ImageBlockProps {
   rotation: number
   flipHorizontal: boolean
   flipVertical: boolean
+  // Recolors the image via an SVG feColorMatrix filter (see
+  // lib/layout/image-effects.ts) -- null means untinted. `tintMode` only
+  // matters once a color is set.
+  tintColor: string | null
+  tintMode: ImageTintMode
 }
+
+// 'silhouette' discards the image's own colors entirely and flood-fills its
+// alpha shape with tintColor -- suits icon-style transparent PNGs. 'duotone'
+// maps luminance onto a black-to-tintColor gradient, preserving shading --
+// suits photos too, at the cost of only ever producing a one-color tint
+// rather than a literal per-pixel recolor.
+export type ImageTintMode = 'silhouette' | 'duotone'
 
 export const DEFAULT_IMAGE_BLOCK_PROPS: ImageBlockProps = {
   src: '',
@@ -324,6 +338,8 @@ export const DEFAULT_IMAGE_BLOCK_PROPS: ImageBlockProps = {
   rotation: 0,
   flipHorizontal: false,
   flipVertical: false,
+  tintColor: null,
+  tintMode: 'duotone',
 }
 
 export const DEFAULT_FRAME_PROPS: FrameProps = {

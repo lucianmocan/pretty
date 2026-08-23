@@ -125,6 +125,8 @@ function renderNode(
               rotation={node.rotation}
               flipHorizontal={node.flipHorizontal}
               flipVertical={node.flipVertical}
+              tintColor={node.tintColor}
+              tintMode={node.tintMode}
             />
           )}
         </div>

@@ -5,7 +5,7 @@ import { ImagePlus, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { uploadImageFile, isPdfFile } from '@/lib/images/client'
 import { useLocalImageSrc } from '@/lib/images/use-local-image-src'
-import type { ImageClipShape } from '@/lib/layout/types'
+import type { ImageClipShape, ImageTintMode } from '@/lib/layout/types'
 import { ImageVisual } from '@/components/canvas/image-visual'
 
 interface ImageBlockProps {
@@ -34,6 +34,8 @@ interface ImageBlockProps {
   rotation: number
   flipHorizontal: boolean
   flipVertical: boolean
+  tintColor: string | null
+  tintMode: ImageTintMode
   onUploaded: (url: string, fileName: string) => void
   // A PDF needs page selection first (see PdfPagePickerDialog), so it never
   // goes through handleFile/onUploaded directly -- this hands it up instead
@@ -70,6 +72,8 @@ export function ImageBlock({
   rotation,
   flipHorizontal,
   flipVertical,
+  tintColor,
+  tintMode,
   onUploaded,
   onPdfSelected,
 }: ImageBlockProps) {
@@ -189,6 +193,8 @@ export function ImageBlock({
       rotation={rotation}
       flipHorizontal={flipHorizontal}
       flipVertical={flipVertical}
+      tintColor={tintColor}
+      tintMode={tintMode}
       onLoad={() => setLoadedSrc(resolvedSrc)}
       onError={() => setLoadedSrc(resolvedSrc)}
       overlay={overlay}

@@ -67,6 +67,7 @@ import type {
   PageSize,
   TextFontSource,
   ImageClipShape,
+  ImageTintMode,
 } from '@/lib/layout/types'
 import {
   DEFAULT_CANVAS_HEIGHT,
@@ -2395,6 +2396,34 @@ export function InspectorPanel({
                 <RotateCw /> Reset rotation
               </Button>
             )}
+          </div>
+
+          <Separator />
+          <div className="scripture-inspector-section">
+            <h3>Tint</h3>
+            <div className="flex items-center justify-between gap-2">
+              <ColorPicker
+                label="Tint color"
+                value={node.tintColor ?? null}
+                presets={TEXT_COLOR_PRESETS}
+                allowAlpha={false}
+                onChange={(tintColor) => updateImageProps(doc, node.id, { tintColor })}
+                onClear={() => updateImageProps(doc, node.id, { tintColor: null })}
+              />
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                value={node.tintMode ?? 'duotone'}
+                onValueChange={(value) => value && updateImageProps(doc, node.id, { tintMode: value as ImageTintMode })}
+              >
+                <ToggleGroupItem value="duotone">Duotone</ToggleGroupItem>
+                <ToggleGroupItem value="silhouette">Silhouette</ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+            <p className="scripture-inspector-hint">
+              Duotone keeps shading; silhouette flattens to one flat color.
+            </p>
           </div>
 
           <Separator />
