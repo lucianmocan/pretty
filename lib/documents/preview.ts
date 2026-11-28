@@ -7,18 +7,15 @@ const CACHE_PREFIX = 'scripture:document-preview:'
 const MAX_CONCURRENT_PREVIEWS = 2
 const PREVIEW_DATABASE = 'scripture-preview-cache'
 const PREVIEW_STORE = 'page-previews'
-const PREVIEW_DATABASE_VERSION = 1
-// Bump when preview markup or its core styling changes incompatibly. Cached
-// HTML deliberately uses the current app stylesheet, so compatible visual
-// tweaks do not require rewriting every saved page.
-const PREVIEW_RENDERER_VERSION = 1
-const MAX_SNAPSHOT_CHARACTERS = 1_500_000
+const PREVIEW_DATABASE_VERSION = 2
+const PREVIEW_RENDERER_VERSION = 2
+const MAX_SNAPSHOT_BYTES = 2_000_000
 const MAX_SAVED_PREVIEWS = 32
 
 export interface PagePreviewSnapshot {
   pageId: string
   variant: string
-  html: string
+  image: Blob
   pageWidth: number
   pageHeight: number
 }
@@ -31,6 +28,14 @@ interface StoredPagePreview extends PagePreviewSnapshot {
 let previewDatabasePromise: Promise<IDBDatabase | null> | null = null
 const memoryPreviewCache = new Map<string, StoredPagePreview>()
 
+function rememberPreview(snapshot: StoredPagePreview): void {
+  memoryPreviewCache.delete(snapshot.pageId)
+  memoryPreviewCache.set(snapshot.pageId, snapshot)
+  if (memoryPreviewCache.size <= MAX_SAVED_PREVIEWS) return
+  const oldestId = memoryPreviewCache.keys().next().value
+  if (oldestId !== undefined) memoryPreviewCache.delete(oldestId)
+}
+
 function validPreviewSnapshot(
   snapshot: StoredPagePreview | undefined,
   variant: string
@@ -39,10 +44,17 @@ function validPreviewSnapshot(
     snapshot &&
     snapshot.rendererVersion === PREVIEW_RENDERER_VERSION &&
     snapshot.variant === variant &&
-    snapshot.html.includes('id="canvas-root"') &&
-    snapshot.pageWidth > 0 &&
-    snapshot.pageHeight > 0
+    isPreviewImage(snapshot)
   )
+}
+
+function isPreviewImage(snapshot: PagePreviewSnapshot): boolean {
+  return snapshot.image instanceof Blob &&
+    snapshot.image.type === 'image/png' &&
+    snapshot.image.size > 0 &&
+    snapshot.image.size <= MAX_SNAPSHOT_BYTES &&
+    Number.isFinite(snapshot.pageWidth) && snapshot.pageWidth > 0 &&
+    Number.isFinite(snapshot.pageHeight) && snapshot.pageHeight > 0
 }
 
 /** Synchronous fast path for consumers that can reuse a snapshot already
@@ -59,12 +71,13 @@ function openPreviewDatabase(): Promise<IDBDatabase | null> {
   previewDatabasePromise = new Promise((resolve) => {
     let abandoned = false
     const request = indexedDB.open(PREVIEW_DATABASE, PREVIEW_DATABASE_VERSION)
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = ({ oldVersion }) => {
       const database = request.result
       const store = database.objectStoreNames.contains(PREVIEW_STORE)
         ? request.transaction?.objectStore(PREVIEW_STORE)
         : database.createObjectStore(PREVIEW_STORE, { keyPath: 'pageId' })
       if (store && !store.indexNames.contains('savedAt')) store.createIndex('savedAt', 'savedAt')
+      if (oldVersion === 1) store?.clear()
     }
     request.onsuccess = () => {
       const database = request.result
@@ -165,7 +178,7 @@ export async function readPagePreview(pageId: string, variant: string): Promise<
       request.onerror = () => reject(request.error)
     })
     if (!validPreviewSnapshot(snapshot, variant)) return null
-    memoryPreviewCache.set(pageId, snapshot)
+    rememberPreview(snapshot)
     return snapshot
   } catch {
     // Preview persistence is an optimization; storage failures must never
@@ -176,27 +189,28 @@ export async function readPagePreview(pageId: string, variant: string): Promise<
 
 export async function savePagePreview(
   snapshot: PagePreviewSnapshot
-): Promise<void> {
-  if (snapshot.html.length > MAX_SNAPSHOT_CHARACTERS) {
+): Promise<boolean> {
+  if (!isPreviewImage(snapshot)) {
     await clearPagePreview(snapshot.pageId)
-    return
+    return false
   }
   const storedSnapshot: StoredPagePreview = {
     ...snapshot,
     rendererVersion: PREVIEW_RENDERER_VERSION,
     savedAt: Date.now(),
   }
-  memoryPreviewCache.set(snapshot.pageId, storedSnapshot)
+  rememberPreview(storedSnapshot)
   try {
     const database = await openPreviewDatabase()
-    if (!database) return
+    if (!database) return true
     const transaction = database.transaction(PREVIEW_STORE, 'readwrite')
     transaction.objectStore(PREVIEW_STORE).put(storedSnapshot)
     await transactionComplete(transaction)
     await trimPreviewCache(database)
   } catch {
-    // Best effort: the live vector preview remains the fallback.
+    // Best effort: the live preview remains the fallback.
   }
+  return true
 }
 
 export async function clearPagePreview(pageId: string): Promise<void> {

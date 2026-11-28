@@ -9,11 +9,11 @@ import {
   yXmlFragmentToProsemirrorJSON,
 } from '@tiptap/y-tiptap'
 import type * as Y from 'yjs'
-import { baseExtensions } from './extensions'
+import { baseExtensions } from './extensions.ts'
 import {
   findMatchesInDocument,
   type LocalMatch,
-} from './find-replace'
+} from './find-replace.ts'
 
 const schema = getSchema(baseExtensions())
 

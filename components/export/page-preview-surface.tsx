@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { BrowserExportPage } from '@/components/export/browser-export-surfaces'
+import { CachedPreviewImage } from '@/components/export/cached-preview-image'
 import {
   acquirePreviewSlot,
   pagePreviewVariant,
@@ -30,7 +31,7 @@ interface PagePreviewSurfaceProps {
  * prepared document tree. Initial preparation is globally limited by
  * acquirePreviewSlot(), preventing a large page list from tokenizing and
  * laying out every page simultaneously. Once ready, the rendered DOM is
- * persisted in IndexedDB; a later session can paint that sharp snapshot
+ * captured as a PNG in IndexedDB so a later session can paint a snapshot
  * immediately while the authoritative Yjs-backed version revalidates it.
  */
 export const PagePreviewSurface = memo(function PagePreviewSurface({
@@ -42,11 +43,9 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
 }: PagePreviewSurfaceProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const documentRef = useRef<HTMLDivElement>(null)
-  const cachedDocumentRef = useRef<HTMLDivElement>(null)
   const releaseRef = useRef<(() => void) | null>(null)
   const requestRef = useRef(0)
   const cacheRequestRef = useRef(0)
-  const lastSavedHtmlRef = useRef<string | null>(null)
   const [shouldMount, setShouldMount] = useState(
     () => typeof IntersectionObserver === 'undefined'
   )
@@ -57,7 +56,6 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
   const [readyKey, setReadyKey] = useState<string | null>(null)
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [scale, setScale] = useState(1)
-  const [cachedScale, setCachedScale] = useState(1)
   const variant = pagePreviewVariant(pageNumber, pageNumberSettings)
   const previewKey = `${pageId}\u0000${variant}`
   const slotKey = `${pageId}\u0000${priority}`
@@ -100,41 +98,14 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
     if (!shouldMount) return
     const request = cacheRequestRef.current + 1
     cacheRequestRef.current = request
-    lastSavedHtmlRef.current = null
     void readPagePreview(pageId, variant).then((snapshot) => {
       if (cacheRequestRef.current !== request || !snapshot) return
-      const viewport = viewportRef.current
-      if (viewport) {
-        setCachedScale(Math.min(
-          viewport.clientWidth / snapshot.pageWidth,
-          viewport.clientHeight / snapshot.pageHeight
-        ))
-      }
-      lastSavedHtmlRef.current = snapshot.html
       setCachedState({ key: previewKey, snapshot })
     })
     return () => {
       if (cacheRequestRef.current === request) cacheRequestRef.current += 1
     }
   }, [pageId, previewKey, shouldMount, variant])
-
-  useEffect(() => {
-    if (!cachedSnapshot) return
-    const viewport = viewportRef.current
-    const cachedDocument = cachedDocumentRef.current
-    if (!viewport) return
-    if (cachedDocument) cachedDocument.inert = true
-    const updateScale = () => {
-      setCachedScale(Math.min(
-        viewport.clientWidth / cachedSnapshot.pageWidth,
-        viewport.clientHeight / cachedSnapshot.pageHeight
-      ))
-    }
-    const observer = new ResizeObserver(updateScale)
-    observer.observe(viewport)
-    updateScale()
-    return () => observer.disconnect()
-  }, [cachedSnapshot])
 
   useEffect(() => {
     if (!shouldMount) return
@@ -214,29 +185,42 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
               geometryObserver.observe(page)
               updateScale()
               const canvasRoot = surface.querySelector<HTMLElement>('#canvas-root')
-              if (canvasRoot) {
-                const html = canvasRoot.outerHTML
-                if (lastSavedHtmlRef.current !== html) {
-                  const snapshot: PagePreviewSnapshot = {
-                    pageId,
-                    variant,
-                    html,
-                    pageWidth,
-                    pageHeight,
-                  }
-                  cacheRequestRef.current += 1
-                  lastSavedHtmlRef.current = html
-                  setCachedScale(Math.min(
-                    viewport.clientWidth / pageWidth,
-                    viewport.clientHeight / pageHeight
-                  ))
-                  setCachedState({ key: previewKey, snapshot })
-                  void savePagePreview(snapshot)
-                }
+              if (canvasRoot && canvasRoot.offsetWidth > 0 && canvasRoot.offsetHeight > 0) {
+                void cachePreview(canvasRoot, version, pageWidth, pageHeight)
               }
               setReadyKey(previewKey)
             })
           })
+        }
+
+        async function cachePreview(canvas: HTMLElement, version: number, pageWidth: number, pageHeight: number) {
+          try {
+            const release = await acquirePreviewSlot(`png:${pageId}`, controller.signal)
+            try {
+              const { domToBlob } = await import('modern-screenshot')
+              if (controller.signal.aborted || version !== measurementVersion) return
+              const width = canvas.offsetWidth
+              const height = canvas.offsetHeight
+              const image = await domToBlob(canvas, {
+                type: 'image/png',
+                width,
+                height,
+                scale: Math.min(2, 1600 / Math.max(width, height)),
+                timeout: 5000,
+                font: { preferredFormat: 'woff2' },
+              })
+              if (controller.signal.aborted || version !== measurementVersion) return
+              const snapshot = { pageId, variant, image, pageWidth, pageHeight }
+              if (!await savePagePreview(snapshot)) return
+              if (controller.signal.aborted || version !== measurementVersion) return
+              cacheRequestRef.current += 1
+              setCachedState({ key: previewKey, snapshot })
+            } finally {
+              release()
+            }
+          } catch {
+            // The live preview remains available if the PNG cannot be captured.
+          }
         }
 
         readinessObserver = new MutationObserver(measureCurrentPage)
@@ -278,15 +262,8 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
           {failed ? 'Preview unavailable' : null}
         </div>
       )}
-      {/* Serialized from our own static React export DOM; authored text was
-          escaped before it entered that DOM. */}
       {cachedSnapshot && !ready && (
-        <div
-          ref={cachedDocumentRef}
-          className="scripture-page-preview-document is-ready"
-          style={{ '--scripture-preview-scale': cachedScale } as CSSProperties}
-          dangerouslySetInnerHTML={{ __html: cachedSnapshot.html }}
-        />
+        <CachedPreviewImage snapshot={cachedSnapshot} className="scripture-page-preview-image" />
       )}
       {mounted && (
         <div

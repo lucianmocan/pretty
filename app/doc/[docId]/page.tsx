@@ -69,6 +69,7 @@ import { resolvePageNumber } from '@/lib/documents/page-numbers'
 import { findNode, findParent } from '@/lib/layout/tree-utils'
 import { deleteUploadedImage, uploadImageFile, isPdfFile, baseFileName } from '@/lib/images/client'
 import { PdfPagePickerDialog, type PdfPickerRequest } from '@/components/canvas/pdf-page-picker-dialog'
+import { CachedPreviewImage } from '@/components/export/cached-preview-image'
 import { TEMPLATES, type Template } from '@/lib/templates'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NotificationChip } from '@/components/ui/notification-chip'
@@ -185,7 +186,6 @@ function CanvasPreviewHandoff({
   variant: string
   visible: boolean
 }) {
-  const rootRef = useRef<HTMLDivElement>(null)
   const previewKey = `${pageId}\u0000${variant}`
   const [loadedPreview, setLoadedPreview] = useState<{
     key: string
@@ -194,7 +194,6 @@ function CanvasPreviewHandoff({
   const snapshot = loadedPreview?.key === previewKey
     ? loadedPreview.snapshot
     : peekPagePreview(pageId, variant)
-  const [scale, setScale] = useState(1)
 
   useEffect(() => {
     if (snapshot) return
@@ -207,26 +206,10 @@ function CanvasPreviewHandoff({
     }
   }, [pageId, previewKey, snapshot, variant])
 
-  useLayoutEffect(() => {
-    const root = rootRef.current
-    if (!visible || !snapshot || !root) return
-    const update = () => {
-      const style = getComputedStyle(root)
-      const availableWidth = root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-      const availableHeight = root.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
-      setScale(Math.min(1, availableWidth / snapshot.pageWidth, availableHeight / snapshot.pageHeight))
-    }
-    const observer = new ResizeObserver(update)
-    observer.observe(root)
-    update()
-    return () => observer.disconnect()
-  }, [snapshot, visible])
-
   if (!visible) return null
 
   return (
     <div
-      ref={rootRef}
       className="scripture-canvas-switch-preview"
       aria-hidden={snapshot ? true : undefined}
       aria-live={snapshot ? undefined : 'polite'}
@@ -234,13 +217,8 @@ function CanvasPreviewHandoff({
       role={snapshot ? undefined : 'status'}
       inert={Boolean(snapshot)}
     >
-      {/* Serialized from the app's own escaped export DOM, shared with page thumbnails. */}
       {snapshot ? (
-        <div
-          className="scripture-canvas-switch-preview-document"
-          style={{ '--scripture-canvas-switch-scale': scale } as CSSProperties}
-          dangerouslySetInnerHTML={{ __html: snapshot.html }}
-        />
+        <CachedPreviewImage snapshot={snapshot} className="scripture-canvas-switch-preview-image" />
       ) : (
         <span className="scripture-canvas-switch-loading">
           <LoaderCircle aria-hidden="true" />

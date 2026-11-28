@@ -1,8 +1,10 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      target: development
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - .:/app
       # The image entrypoint refreshes this persistent volume whenever the

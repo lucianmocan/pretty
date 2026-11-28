@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { FileText, Check, AlertCircle } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { PdfDocument } from '@/lib/pdf/mupdf-client'
+import { PdfImportWorker } from '@/lib/pdf/import-worker-client'
+import { MAX_PDF_INSERT_BYTES, validatePdfBatch } from '@/lib/pdf/import-limits'
 import { deleteUploadedImage, uploadImageFile, baseFileName } from '@/lib/images/client'
 
 export interface PdfPickerRequest {
@@ -32,165 +33,115 @@ interface PdfPagePickerDialogProps {
 }
 
 interface PdfEntry {
-  doc: PdfDocument | null
-  thumbnails: string[]
+  pageCount: number
   selected: Set<number>
   loading: boolean
   error: string | null
 }
 
 function emptyEntry(): PdfEntry {
-  return { doc: null, thumbnails: [], selected: new Set([0]), loading: true, error: null }
+  return { pageCount: 0, selected: new Set(), loading: true, error: null }
 }
 
-/** Opened when one or more PDFs are picked/dropped where an image would
- * normally go -- shows every page of the active PDF as a thumbnail, lets the
- * user choose one or more (first page selected by default), and on Insert
- * converts every chosen page across every PDF to real vector SVG client-side
- * (see lib/pdf/mupdf-client.ts) before handing the resulting URLs back to
- * the caller. Dropping several PDFs at once queues all of them here instead
- * of only picking the first -- a vertical filename nav (same pattern as the
- * Shortcuts group list in components/settings/settings-dialog.tsx) lets the
- * user switch between them and adjust each one's selection before a single
- * combined Insert, whose label spells out that it covers every PDF, not just
- * the one currently in view. */
 export function PdfPagePickerDialog({ request, onCancel, onInsertPages }: PdfPagePickerDialogProps) {
-  const [entries, setEntries] = useState<PdfEntry[]>(() => request.files.map(() => emptyEntry()))
+  const [entries, setEntries] = useState<PdfEntry[]>(() => request.files.map(emptyEntry))
+  const [worker, setWorker] = useState<PdfImportWorker | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const [inserting, setInserting] = useState(false)
   const [insertError, setInsertError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
-    let cancelled = false
-    setEntries(request.files.map(() => emptyEntry()))
-    setActiveIndex(0)
-    setInsertError(null)
-
-    request.files.forEach((file, index) => {
-      PdfDocument.open(file)
-        .then((pdfDoc) => {
-          if (cancelled) {
-            pdfDoc.destroy()
-            return
-          }
-          const urls: string[] = []
+    const controller = new AbortController()
+    void (async () => {
+      // Defer initialization until the effect has installed its cleanup.
+      await Promise.resolve()
+      if (controller.signal.aborted) return
+      setEntries(request.files.map(emptyEntry))
+      setActiveIndex(0)
+      setInsertError(null)
+      setLoadError(null)
+      try {
+        validatePdfBatch(request.files)
+        const session = new PdfImportWorker(controller.signal)
+        setWorker(session)
+        for (const [index, file] of request.files.entries()) {
+          let entry: PdfEntry
           try {
-            for (let page = 0; page < pdfDoc.pageCount; page += 1) {
-              urls.push(pdfDoc.renderThumbnail(page))
+            const pageCount = await session.open(index, file)
+            entry = { pageCount, selected: new Set([0]), loading: false, error: null }
+          } catch (error) {
+            entry = {
+              ...emptyEntry(),
+              loading: false,
+              error: error instanceof Error ? error.message : 'Could not read this PDF.',
             }
-          } catch (cause) {
-            urls.forEach((url) => URL.revokeObjectURL(url))
-            pdfDoc.destroy()
-            throw cause
           }
-          setEntries((prev) => {
-            const next = [...prev]
-            next[index] = { ...next[index], doc: pdfDoc, thumbnails: urls, loading: false }
-            return next
-          })
-        })
-        .catch((err) => {
-          console.error('Failed to open PDF', err)
-          if (cancelled) return
-          setEntries((prev) => {
-            const next = [...prev]
-            next[index] = { ...next[index], loading: false, error: 'Could not read this PDF.' }
-            return next
-          })
-        })
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [request])
-
-  // Blob-URL thumbnails and every opened WASM document need explicit cleanup
-  // -- otherwise each opened PDF leaks its thumbnails and WASM memory for the
-  // rest of the tab's life. Read the latest entries via a ref rather than
-  // depending on `entries` directly: `entries` gets a new array identity on
-  // every file's load/error (one at a time, as each PDF finishes opening),
-  // and an effect keyed on it would re-run its cleanup after each one --
-  // destroying every doc in the PREVIOUS snapshot, including ones still
-  // referenced unchanged in the new array. That silently freed already-open
-  // PdfDocuments while other files were still loading, so clicking Insert
-  // later called renderPageSvg on a destroyed WASM doc ("invalid page
-  // number"). Keying on `request` instead means this only tears down once,
-  // when the dialog is reused for a new drop or actually unmounts.
-  const entriesRef = useRef(entries)
-  entriesRef.current = entries
-  useEffect(() => {
-    return () => {
-      for (const entry of entriesRef.current) {
-        entry.thumbnails.forEach((url) => URL.revokeObjectURL(url))
-        entry.doc?.destroy()
+          if (controller.signal.aborted) return
+          setEntries((previous) => previous.map((item, fileIndex) => fileIndex === index ? entry : item))
+        }
+      } catch (error) {
+        setLoadError(error instanceof Error ? error.message : 'Could not start the PDF renderer.')
       }
-    }
+    })()
+
+    return () => controller.abort()
   }, [request])
 
   function toggle(index: number) {
-    setEntries((prev) => {
-      const next = [...prev]
-      const entry = next[activeIndex]
+    setEntries((previous) => previous.map((entry, fileIndex) => {
+      if (fileIndex !== activeIndex) return entry
       const selected = new Set(entry.selected)
       if (selected.has(index)) selected.delete(index)
       else selected.add(index)
-      next[activeIndex] = { ...entry, selected }
-      return next
-    })
+      return { ...entry, selected }
+    }))
   }
 
   const totalSelected = entries.reduce((sum, entry) => sum + entry.selected.size, 0)
   const anyLoading = entries.some((entry) => entry.loading)
   const active = entries[activeIndex]
-  const allActiveSelected = Boolean(active) && active.selected.size === active.thumbnails.length
+  const allActiveSelected = active?.pageCount === active?.selected.size
 
   function toggleAll() {
-    setEntries((prev) => {
-      const next = [...prev]
-      const entry = next[activeIndex]
-      next[activeIndex] = {
-        ...entry,
-        selected: entry.selected.size === entry.thumbnails.length
-          ? new Set()
-          : new Set(entry.thumbnails.map((_, index) => index)),
-      }
-      return next
-    })
+    setEntries((previous) => previous.map((entry, fileIndex) => fileIndex === activeIndex
+      ? {
+          ...entry,
+          selected: entry.selected.size === entry.pageCount
+            ? new Set()
+            : new Set(Array.from({ length: entry.pageCount }, (_, index) => index)),
+        }
+      : entry
+    ))
   }
 
   async function handleInsert() {
-    if (totalSelected === 0) return
+    if (!worker || totalSelected === 0 || inserting) return
     setInserting(true)
     setInsertError(null)
     const pages: Array<{ url: string; alt: string }> = []
+    let totalBytes = 0
     try {
-      for (let fileIndex = 0; fileIndex < entries.length; fileIndex += 1) {
-        const entry = entries[fileIndex]
-        if (!entry.doc) continue
+      for (const [fileIndex, entry] of entries.entries()) {
         const baseName = baseFileName(request.files[fileIndex].name)
         const selectedPages = Array.from(entry.selected).sort((a, b) => a - b)
-        for (let i = 0; i < selectedPages.length; i += 1) {
-          const pageIndex = selectedPages[i]
-          const svg = entry.doc.renderPageSvg(pageIndex)
-          const blob = new Blob([svg], { type: 'image/svg+xml' })
+        for (const [index, pageIndex] of selectedPages.entries()) {
+          const blob = await worker.render('svg', fileIndex, pageIndex)
+          worker.signal.throwIfAborted()
+          totalBytes += blob.size
+          if (totalBytes > MAX_PDF_INSERT_BYTES) throw new Error('The selected pages are too large to insert together.')
           const url = await uploadImageFile(blob, `pdf-page-${pageIndex + 1}.svg`)
-          const alt = selectedPages.length > 1 ? `${baseName} (${i + 1})` : baseName
+          const alt = selectedPages.length > 1 ? `${baseName} (${index + 1})` : baseName
           pages.push({ url, alt })
         }
       }
-      onInsertPages({
-        pageId: request.pageId,
-        frameId: request.frameId,
-        nodeId: request.nodeId,
-        pages,
-      })
-    } catch (err) {
-      console.error('Failed to insert PDF pages', err)
+      worker.signal.throwIfAborted()
+      onInsertPages({ pageId: request.pageId, frameId: request.frameId, nodeId: request.nodeId, pages })
+    } catch (error) {
       await Promise.allSettled(pages.map(({ url }) => deleteUploadedImage(url)))
-      setInsertError('Could not insert the selected pages.')
+      if (!worker.signal.aborted) setInsertError(error instanceof Error ? error.message : 'Could not insert the selected pages.')
     } finally {
-      setInserting(false)
+      if (!worker.signal.aborted) setInserting(false)
     }
   }
 
@@ -202,7 +153,7 @@ export function PdfPagePickerDialog({ request, onCancel, onInsertPages }: PdfPag
       : `Insert ${totalSelected > 1 ? `${totalSelected} pages` : 'page'}`
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !inserting && onCancel()}>
+    <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent
         className={classNames(
           // Fixed, viewport-scaled height (same pattern as SettingsDialog)
@@ -256,30 +207,32 @@ export function PdfPagePickerDialog({ request, onCancel, onInsertPages }: PdfPag
           )}
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-            {active?.loading && <p className="scripture-inspector-hint">Reading PDF…</p>}
+            {loadError && <p className="scripture-error-text">{loadError}</p>}
+            {!loadError && active?.loading && <p className="scripture-inspector-hint">Reading PDF…</p>}
             {active?.error && <p className="scripture-error-text">{active.error}</p>}
             {insertError && <p className="scripture-error-text">{insertError}</p>}
 
-            {active && !active.loading && !active.error && active.thumbnails.length > 0 && (
+            {worker && active && active.pageCount > 0 && (
               <>
                 <div className="flex items-center justify-between pb-2">
                   <span className="scripture-inspector-hint m-0">
-                    {active.thumbnails.length} page{active.thumbnails.length === 1 ? '' : 's'}
+                    {active.pageCount} page{active.pageCount === 1 ? '' : 's'}
                   </span>
                   <Button type="button" variant="ghost" size="sm" onClick={toggleAll}>
                     {allActiveSelected ? 'Deselect all' : 'Select all'}
                   </Button>
                 </div>
                 <div className="scripture-pdf-picker-grid">
-                {active.thumbnails.map((url, index) => (
+                {Array.from({ length: active.pageCount }, (_, index) => (
                   <button
                     key={index}
                     type="button"
                     className={classNames('scripture-pdf-picker-page', active.selected.has(index) && 'is-selected')}
+                    aria-label={`Page ${index + 1}`}
+                    aria-pressed={active.selected.has(index)}
                     onClick={() => toggle(index)}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- local blob URL thumbnail, not a next/image candidate */}
-                    <img src={url} alt={`Page ${index + 1}`} />
+                    <PdfThumbnail worker={worker} fileId={activeIndex} pageIndex={index} />
                     <span className="scripture-pdf-picker-page-number">{index + 1}</span>
                     {active.selected.has(index) && (
                       <span className="scripture-pdf-picker-page-check">
@@ -295,16 +248,68 @@ export function PdfPagePickerDialog({ request, onCancel, onInsertPages }: PdfPag
         </div>
 
         <DialogFooter>
-          <Button variant="outline" disabled={inserting} onClick={onCancel}>
+          <Button variant="outline" onClick={onCancel}>
             Cancel
           </Button>
-          <Button onClick={handleInsert} disabled={totalSelected === 0 || inserting || anyLoading}>
+          <Button onClick={handleInsert} disabled={Boolean(loadError) || totalSelected === 0 || inserting || anyLoading}>
             <FileText />
             {insertLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function PdfThumbnail({ worker, fileId, pageIndex }: { worker: PdfImportWorker; fileId: number; pageIndex: number }) {
+  const imageRef = useRef<HTMLImageElement>(null)
+
+  useEffect(() => {
+    const image = imageRef.current
+    if (!image) return
+    let visible: AbortController | null = null
+    let url: string | null = null
+
+    function hide() {
+      visible?.abort()
+      visible = null
+      if (!url) return
+      image?.removeAttribute('src')
+      URL.revokeObjectURL(url)
+      url = null
+    }
+
+    function show() {
+      if (!image || visible) return
+      const controller = new AbortController()
+      visible = controller
+      void worker.render('thumbnail', fileId, pageIndex, controller.signal).then((blob) => {
+        if (controller.signal.aborted) return
+        url = URL.createObjectURL(blob)
+        image.src = url
+      }).catch(() => {
+        // The page remains selectable even if its thumbnail is unavailable.
+      })
+    }
+
+    if (typeof IntersectionObserver === 'undefined') {
+      show()
+      return hide
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) show()
+      else hide()
+    })
+    observer.observe(image)
+    return () => {
+      observer.disconnect()
+      hide()
+    }
+  }, [fileId, pageIndex, worker])
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- local PDF thumbnail
+    <img ref={imageRef} alt="" draggable={false} />
   )
 }
 

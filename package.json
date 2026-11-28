@@ -13,13 +13,14 @@
   },
   "dependencies": {
     "@imgly/background-removal": "^1.7.0",
-    "@tiptap/core": "^3.28.0",
-    "@tiptap/extension-bubble-menu": "^3.28.0",
-    "@tiptap/extension-collaboration": "^3.28.0",
-    "@tiptap/pm": "^3.28.0",
-    "@tiptap/react": "^3.28.0",
-    "@tiptap/starter-kit": "^3.28.0",
-    "@tiptap/static-renderer": "^3.28.0",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-bubble-menu": "^3.35.1",
+    "@tiptap/extension-collaboration": "^3.35.1",
+    "@tiptap/extension-list": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "@tiptap/static-renderer": "^3.35.1",
     "@tiptap/y-tiptap": "^3.0.7",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -29,7 +30,7 @@
     "lucide-react": "^1.25.0",
     "modern-screenshot": "^4.7.0",
     "mupdf": "^1.28.0",
-    "next": "16.2.4",
+    "next": "16.4.6",
     "pdf-lib": "^1.17.1",
     "radix-ui": "^1.6.4",
     "react": "19.2.4",
@@ -41,6 +42,11 @@
     "y-indexeddb": "^9.0.12",
     "yjs": "^13.6.31"
   },
+  "overrides": {
+    "@imgly/background-removal": {
+      "zod": "4.6.7"
+    }
+  },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/d3-selection": "^3.0.11",
@@ -49,7 +55,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.4",
+    "eslint-config-next": "16.4.6",
     "playwright": "^1.61.1",
     "tailwindcss": "^4",
     "typescript": "^5"

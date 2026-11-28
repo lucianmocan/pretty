@@ -1,6 +1,6 @@
 import { Mark, mergeAttributes } from '@tiptap/core'
 import type { TextFontSource } from '@/lib/layout/types'
-import { textFontFamilyCss } from '@/lib/google-fonts'
+import { textFontFamilyCss } from '../../google-fonts.ts'
 
 export interface FormatOptions {
   HTMLAttributes: Record<string, unknown>

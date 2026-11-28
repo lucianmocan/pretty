@@ -1,9 +1,9 @@
 import StarterKit from '@tiptap/starter-kit'
-import { AnnotatedCodeBlock } from './extensions/annotated-code-block'
-import { SyntaxColorMark } from './extensions/syntax-color-mark'
-import { FormatMark } from './extensions/format-mark'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { TextAlign } from './extensions/text-align'
+import { AnnotatedCodeBlock } from './extensions/annotated-code-block.ts'
+import { SyntaxColorMark } from './extensions/syntax-color-mark.ts'
+import { FormatMark } from './extensions/format-mark.ts'
+import { TextAlign } from './extensions/text-align.ts'
 
 /**
  * Shared between the live editor and the print route's renderToReactElement

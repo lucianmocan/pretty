@@ -28,7 +28,7 @@ async function processRequest({ id, src }: BackgroundRemovalWorkerRequest): Prom
     const { removeBackground } = await import('@imgly/background-removal')
     const result = await removeBackground(source, {
       model: 'isnet_quint8',
-      progress(key, current, total) {
+      progress(key: string, current: number, total: number) {
         workerScope.postMessage({ id, type: 'progress', key, current, total })
       },
     })

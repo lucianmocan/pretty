@@ -92,6 +92,15 @@ npm run dev
 
 Then open [http://localhost:3000](http://localhost:3000).
 
+For Docker development, run `docker compose up --build`. The development server binds to localhost on the host.
+
+Build and run the production image with:
+
+```bash
+docker build -t scripture .
+docker run --rm -p 127.0.0.1:3000:3000 scripture
+```
+
 ### Useful commands
 
 | Command | Purpose |
