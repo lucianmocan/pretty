@@ -237,6 +237,8 @@ export default function DocumentEditorPage() {
   const [pageNames, setPageNames] = useState<Record<string, string>>({})
   const [pageNumberSettings, setPageNumberSettings] = useState<PageNumberSettings>(DEFAULT_PAGE_NUMBER_SETTINGS)
   const [activePageId, setActivePageId] = useState<string | null>(null)
+  const activePageIdRef = useRef<string | null>(null)
+  const deletingPageIdsRef = useRef(new Set<string>())
   const [cachedPageIds, setCachedPageIds] = useState<string[]>([])
   const activePageNumber = activePageId
     ? resolvePageNumber(pageIds, activePageId, pageNumberSettings)
@@ -647,6 +649,13 @@ export default function DocumentEditorPage() {
     return () => activePanCleanupRef.current?.()
   }, [])
 
+  useLayoutEffect(() => {
+    activePageIdRef.current = activePageId
+    return () => {
+      activePageIdRef.current = null
+    }
+  }, [activePageId])
+
   // One guarded keyboard dispatcher owns canvas-level shortcuts. Editors,
   // form fields, and dialogs keep their native key handling.
   useEffect(() => {
@@ -742,8 +751,18 @@ export default function DocumentEditorPage() {
         // selection (and even the page) may have changed since copying.
         const selected = findNode(tree, selectedIds[0] ?? ROOT_ID)
         const parent = selected?.kind === 'frame' ? selected : selected ? findParent(tree, selected.id) : null
-        const pasted = pasteClipboard(getYDoc(activePageId).doc, parent?.id ?? ROOT_ID)
-        if (pasted.length > 0) handleSelectionChange(pasted)
+        const pageId = activePageId
+        setOperationError(null)
+        void pasteClipboard(getYDoc(pageId).doc, parent?.id ?? ROOT_ID, {
+          canCommit: () => !deletingPageIdsRef.current.has(pageId) &&
+            getDocumentMeta(docId) !== null && getPageIds(docId).includes(pageId),
+        }).then((pasted) => {
+          if (activePageIdRef.current === pageId && pasted.length > 0) handleSelectionChange(pasted)
+        }).catch((error) => {
+          if (activePageIdRef.current === pageId) {
+            setOperationError(error instanceof Error ? error.message : 'The selection could not be pasted.')
+          }
+        })
         return
       }
       if (command && e.key.toLowerCase() === 'a') {
@@ -876,7 +895,12 @@ export default function DocumentEditorPage() {
   }
 
   async function handleRemovePage(pageId: string) {
-    await deletePage(docId, pageId)
+    deletingPageIdsRef.current.add(pageId)
+    try {
+      await deletePage(docId, pageId)
+    } finally {
+      deletingPageIdsRef.current.delete(pageId)
+    }
     setCachedPageIds((current) => removePageCanvas(current, pageId))
     const next = pageIds.filter((id) => id !== pageId)
     setPageIds(next)

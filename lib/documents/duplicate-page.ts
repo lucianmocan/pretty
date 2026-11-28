@@ -3,7 +3,7 @@
 import * as Y from 'yjs'
 import { insertDuplicatedPage } from '@/lib/documents/manifest'
 import { collectByKind } from '@/lib/layout/tree-utils'
-import { deleteUploadedImage, duplicateUploadedImage } from '@/lib/images/client'
+import { withCopiedImageSources } from '@/lib/images/copy-sources'
 import { deleteYDoc, getYDoc, LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store'
 import { ensureRootFrame, toPlainTree, updateImageProps } from '@/lib/yjs/layout-store'
 
@@ -12,7 +12,6 @@ import { ensureRootFrame, toPlainTree, updateImageProps } from '@/lib/yjs/layout
  * update, not only the layout tree. */
 export async function duplicatePage(docId: string, sourcePageId: string): Promise<string> {
   const duplicatePageId = crypto.randomUUID()
-  const duplicatedImageUrls: string[] = []
 
   try {
     const source = getYDoc(sourcePageId)
@@ -25,25 +24,18 @@ export async function duplicatePage(docId: string, sourcePageId: string): Promis
     await duplicate.synced
     Y.applyUpdate(duplicate.doc, Y.encodeStateAsUpdate(source.doc), LAYOUT_MUTATION_ORIGIN)
 
-    // Clone each unique backing file once, then point every matching image
-    // node in the new page at that independently-owned URL.
-    const duplicatedBySource = new Map<string, string>()
-    for (const imageNode of collectByKind(sourceTree, 'image')) {
-      const sourceSrc = imageNode.src
-      if (!sourceSrc) continue
-      let duplicatedSrc = duplicatedBySource.get(sourceSrc)
-      if (!duplicatedSrc) {
-        duplicatedSrc = await duplicateUploadedImage(sourceSrc)
-        duplicatedBySource.set(sourceSrc, duplicatedSrc)
-        duplicatedImageUrls.push(duplicatedSrc)
+    return await withCopiedImageSources([sourceTree], (copies) => {
+      for (const { id, src } of collectByKind(sourceTree, 'image')) {
+        const copiedSrc = src && copies.get(src)
+        updateImageProps(duplicate.doc, id, {
+          ...(copiedSrc && { src: copiedSrc }),
+          retainedSources: [],
+        })
       }
-      updateImageProps(duplicate.doc, imageNode.id, { src: duplicatedSrc, retainedSources: [] })
-    }
-
-    insertDuplicatedPage(docId, sourcePageId, duplicatePageId)
-    return duplicatePageId
+      insertDuplicatedPage(docId, sourcePageId, duplicatePageId)
+      return duplicatePageId
+    })
   } catch (cause) {
-    await Promise.allSettled(duplicatedImageUrls.map((src) => deleteUploadedImage(src)))
     await deleteYDoc(duplicatePageId).catch(() => undefined)
     throw cause
   }

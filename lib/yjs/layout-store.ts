@@ -1,7 +1,7 @@
 import * as Y from 'yjs'
 import type { JSONContent } from '@tiptap/core'
-import { blockFragmentName, LAYOUT_MAP, LAYOUT_MUTATION_ORIGIN } from './doc-store'
-import { staticBlockJSON, setStaticBlockContent } from '@/lib/tiptap/static-block-document'
+import { blockFragmentName, LAYOUT_MAP, LAYOUT_MUTATION_ORIGIN } from './doc-store.ts'
+import { staticBlockJSON, setStaticBlockContent } from '../tiptap/static-block-document.ts'
 import {
   DEFAULT_FRAME_PROPS,
   DEFAULT_ROOT_FRAME_PROPS,
@@ -16,17 +16,19 @@ import {
   type ImageBlockProps,
   type LayoutNode,
   type CalloutAnnotation,
-} from '@/lib/layout/types'
-import { toggleLine } from '@/lib/layout/line-ranges'
-import { MIN_NODE_SIZE, type PositionPatch, type SizePatch } from '@/lib/layout/resize-geometry'
-import { planNodeDuplicate } from '@/lib/layout/duplicate-node'
+} from '../layout/types.ts'
+import { toggleLine } from '../layout/line-ranges.ts'
+import { MIN_NODE_SIZE, type PositionPatch, type SizePatch } from '../layout/resize-geometry.ts'
+import { planNodeDuplicate } from '../layout/duplicate-node.ts'
 import type { NodeGeometry } from '@/lib/layout/geometry'
-import { computeGroupBounds } from '@/lib/layout/group-geometry'
-import { planFlexToCanvasPositions } from '@/lib/layout/layout-transition'
+import { computeGroupBounds } from '../layout/group-geometry.ts'
+import { planFlexToCanvasPositions } from '../layout/layout-transition.ts'
+import { collectByKind } from '../layout/tree-utils.ts'
+import { withCopiedImageSources, type ImageCopyDependencies } from '../images/copy-sources.ts'
 import {
   resolveThemeBackground,
   resolveThemeLineNumberForeground,
-} from '@/lib/presets/custom-syntax-themes'
+} from '../presets/custom-syntax-themes.ts'
 
 export const ROOT_ID = 'root'
 
@@ -513,10 +515,10 @@ interface ClipboardEntry {
   node: LayoutNode
   content: Map<string, JSONContent>
 }
-let nodeClipboard: ClipboardEntry[] | null = null
+let nodeClipboard: { source: Y.Doc; entries: ClipboardEntry[] } | null = null
 
 export function hasClipboardContent(): boolean {
-  return Boolean(nodeClipboard && nodeClipboard.length > 0)
+  return nodeClipboard !== null
 }
 
 export function copyNodesToClipboard(doc: Y.Doc, ids: string[]) {
@@ -538,35 +540,56 @@ export function copyNodesToClipboard(doc: Y.Doc, ids: string[]) {
     collect(node)
     entries.push({ node, content })
   }
-  nodeClipboard = entries.length > 0 ? entries : null
+  nodeClipboard = entries.length > 0 ? { source: doc, entries } : null
 }
 
-export function pasteClipboard(doc: Y.Doc, parentId: string): string[] {
-  if (!nodeClipboard) return []
-  const root = ensureRootFrame(doc)
-  const parent = findNodeMap(root, parentId)
-  if (!parent) return []
-  const isCanvas = parent.get('childLayout') === 'canvas'
-  const pastedIds: string[] = []
+export async function pasteClipboard(
+  doc: Y.Doc,
+  parentId: string,
+  options: { images?: ImageCopyDependencies; canCommit?: () => boolean } = {},
+): Promise<string[]> {
+  const clipboard = nodeClipboard
+  if (!clipboard) return []
+  const { source, entries } = clipboard
 
-  doc.transact(() => {
-    const children = parent.get('children') as Y.Array<Y.Map<unknown>>
-    for (const entry of nodeClipboard!) {
+  function insert(copies: ReadonlyMap<string, string>): string[] {
+    if (doc.isDestroyed || options.canCommit?.() === false) {
+      throw new Error('The destination page is no longer available.')
+    }
+    const parent = findNodeMap(ensureRootFrame(doc), parentId)
+    if (!parent || parent.get('kind') !== 'frame') {
+      throw new Error('The destination frame is no longer available.')
+    }
+    const isCanvas = parent.get('childLayout') === 'canvas'
+    const prepared = entries.map((entry) => {
       const plan = planNodeDuplicate(entry.node, {
         offset: isCanvas ? { x: 24, y: 24 } : undefined,
         resetPosition: !isCanvas,
       })
-      for (const { sourceId, duplicateId } of plan.contentPairs) {
-        const storedContent = entry.content.get(sourceId)
-        if (!storedContent) continue
-        setStaticBlockContent(doc.getXmlFragment(blockFragmentName(duplicateId)), storedContent)
+      if (copies.size > 0) {
+        for (const image of collectByKind(plan.node, 'image')) {
+          if (image.src) image.src = copies.get(image.src) ?? image.src
+        }
       }
-      children.push([buildYNode(plan.node)])
-      pastedIds.push(plan.node.id)
-    }
-  }, LAYOUT_MUTATION_ORIGIN)
+      return { plan, content: entry.content, node: buildYNode(plan.node) }
+    })
 
-  return pastedIds
+    doc.transact(() => {
+      for (const { plan, content } of prepared) {
+        for (const { sourceId, duplicateId } of plan.contentPairs) {
+          const storedContent = content.get(sourceId)
+          if (!storedContent) continue
+          setStaticBlockContent(doc.getXmlFragment(blockFragmentName(duplicateId)), storedContent)
+        }
+      }
+      const children = parent.get('children') as Y.Array<Y.Map<unknown>>
+      children.push(prepared.map(({ node }) => node))
+    }, LAYOUT_MUTATION_ORIGIN)
+    return prepared.map(({ plan }) => plan.node.id)
+  }
+
+  if (source === doc) return insert(new Map())
+  return withCopiedImageSources(entries.map(({ node }) => node), insert, options.images)
 }
 
 /**

@@ -1,4 +1,4 @@
-import { toLocalImageSrc, parseLocalImageSrc, putImageBlob, getImageBlob, deleteImageBlob } from './local-store'
+import { toLocalImageSrc, parseLocalImageSrc, putImageBlob, getImageBlob, deleteImageBlob } from './local-store.ts'
 
 /** Shared PDF-vs-image file detection -- used both by the image block's own
  * file input/drop zone and by canvas-wide file drops, so a dropped PDF
@@ -45,6 +45,6 @@ export async function duplicateUploadedImage(src: string): Promise<string> {
   const id = parseLocalImageSrc(src)
   if (!id) throw new Error('Cannot duplicate an image that has no local reference.')
   const blob = await getImageBlob(id)
-  if (!blob) throw new Error('The original image could not be found in local storage while duplicating the page.')
+  if (!blob) throw new Error('The original image could not be found in local storage.')
   return uploadImageFile(blob)
 }

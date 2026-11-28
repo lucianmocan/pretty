@@ -1,4 +1,4 @@
-import { DEFAULT_LANGUAGE, DEFAULT_THEME, DEFAULT_FONT_KEY, THEME_PREVIEWS } from '@/lib/presets'
+import { DEFAULT_LANGUAGE, DEFAULT_THEME, DEFAULT_FONT_KEY, THEME_PREVIEWS } from '../presets.ts'
 
 export type FlexDirection = 'row' | 'column'
 export type FlexAlign = 'flex-start' | 'center' | 'flex-end' | 'stretch'
