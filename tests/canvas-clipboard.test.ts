@@ -4,7 +4,7 @@ import * as Y from 'yjs'
 import { deletePageResources } from '../lib/documents/delete-resources.ts'
 import { collectByKind } from '../lib/layout/tree-utils.ts'
 import { blockFragmentName } from '../lib/yjs/doc-store.ts'
-import { copyNodesToClipboard, pasteClipboard, ROOT_ID, seedRootFrame, toPlainTree } from '../lib/yjs/layout-store.ts'
+import { copyNodesToClipboard, pageImageSources, pasteClipboard, ROOT_ID, seedRootFrame, toPlainTree } from '../lib/yjs/layout-store.ts'
 import { setStaticBlockPlainText, staticBlockText } from '../lib/tiptap/static-block-document.ts'
 
 test('a pasted frame keeps its assets and text after the source page is deleted', async (t) => {
@@ -50,8 +50,10 @@ test('a pasted frame keeps its assets and text after the source page is deleted'
   copyNodesToClipboard(source, ['frame'])
   const [pastedId] = await pasteClipboard(destination, ROOT_ID, { images })
   assert.ok(pastedId)
+  copyNodesToClipboard(source, [])
   await deletePageResources('source', {
-    loadTree: async () => toPlainTree(source),
+    loadImageSources: async () => pageImageSources(source),
+    loadProtectedImageSources: async () => pageImageSources(destination),
     deleteImage: images.deleteImage,
     deleteLocalPage: async () => source.destroy(),
   })

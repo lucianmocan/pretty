@@ -6,6 +6,7 @@ import { collectByKind } from '@/lib/layout/tree-utils'
 import { withCopiedImageSources } from '@/lib/images/copy-sources'
 import { deleteYDoc, getYDoc, LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store'
 import { ensureRootFrame, toPlainTree, updateImageProps } from '@/lib/yjs/layout-store'
+import { clearRetainedPageImages } from '@/lib/yjs/retained-page-images'
 
 /** Copies a page into a new, independent Y.Doc and only then makes it visible
  * in the document manifest. This includes every Tiptap fragment in the Yjs
@@ -32,6 +33,7 @@ export async function duplicatePage(docId: string, sourcePageId: string): Promis
           retainedSources: [],
         })
       }
+      clearRetainedPageImages(duplicate.doc)
       insertDuplicatedPage(docId, sourcePageId, duplicatePageId)
       return duplicatePageId
     })

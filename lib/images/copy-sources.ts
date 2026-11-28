@@ -1,7 +1,6 @@
 import type { LayoutNode } from '../layout/types'
-import { collectByKind } from '../layout/tree-utils.ts'
 import { deleteUploadedImage, duplicateUploadedImage } from './client.ts'
-import { parseLocalImageSrc } from './local-store.ts'
+import { collectLocalImageSources } from './image-sources.ts'
 
 export interface ImageCopyDependencies {
   duplicateImage: (src: string) => Promise<string>
@@ -22,11 +21,8 @@ export async function withCopiedImageSources<T>(
 ): Promise<T> {
   const copies = new Map<string, string>()
   try {
-    for (const node of nodes) {
-      for (const { src } of collectByKind(node, 'image')) {
-        if (!src || !parseLocalImageSrc(src) || copies.has(src)) continue
-        copies.set(src, await images.duplicateImage(src))
-      }
+    for (const src of collectLocalImageSources(nodes, false)) {
+      copies.set(src, await images.duplicateImage(src))
     }
     return commit(copies)
   } catch (error) {

@@ -1,24 +1,20 @@
-import type { LayoutNode } from '../layout/types'
-import { collectByKind } from '../layout/tree-utils.ts'
-
 export interface PageDeletionDependencies {
-  loadTree: (pageId: string) => Promise<LayoutNode | null>
+  loadImageSources: (pageId: string) => Promise<ReadonlySet<string>>
+  loadProtectedImageSources: () => Promise<ReadonlySet<string>>
+  isImagePinned?: (src: string) => boolean
   deleteImage: (src: string) => Promise<void>
   deleteLocalPage: (pageId: string) => Promise<void>
 }
 
 export async function deletePageResources(pageId: string, deps: PageDeletionDependencies): Promise<void> {
-  const tree = await deps.loadTree(pageId)
-  const imageUrls = tree
-    ? Array.from(
-        new Set(
-          collectByKind(tree, 'image')
-            .flatMap((node) => [node.src, ...(node.retainedSources ?? [])])
-            .filter((src): src is string => Boolean(src))
-        )
-      )
-    : []
-
-  for (const src of imageUrls) await deps.deleteImage(src)
+  const sources = await deps.loadImageSources(pageId)
+  if (sources.size > 0) {
+    const protectedSources = await deps.loadProtectedImageSources()
+    for (const src of sources) {
+      if (!protectedSources.has(src) && !deps.isImagePinned?.(src)) {
+        await deps.deleteImage(src)
+      }
+    }
+  }
   await deps.deleteLocalPage(pageId)
 }

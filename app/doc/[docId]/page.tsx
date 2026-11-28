@@ -67,7 +67,7 @@ import { deletePage } from '@/lib/documents/delete-service'
 import { duplicatePage } from '@/lib/documents/duplicate-page'
 import { resolvePageNumber } from '@/lib/documents/page-numbers'
 import { findNode, findParent } from '@/lib/layout/tree-utils'
-import { deleteUploadedImage, uploadImageFile, isPdfFile, baseFileName } from '@/lib/images/client'
+import { uploadImageFile, isPdfFile, baseFileName } from '@/lib/images/client'
 import { PdfPagePickerDialog, type PdfPickerRequest } from '@/components/canvas/pdf-page-picker-dialog'
 import { CachedPreviewImage } from '@/components/export/cached-preview-image'
 import { TEMPLATES, type Template } from '@/lib/templates'
@@ -257,11 +257,10 @@ export default function DocumentEditorPage() {
   const [exportError, setExportError] = useState<string | null>(null)
   const [operationError, setOperationError] = useState<string | null>(null)
   const [deleteNotice, setDeleteNotice] = useState<{
-    count: number
     deletedIds: string[]
-    imageSources: string[]
+    pageId: string
+    undoEntry: ReturnType<typeof getUndoManager>['undoStack'][number]
   } | null>(null)
-  const pendingImageDeleteTimersRef = useRef(new Map<string, number>())
   const [saveState, setSaveState] = useState<'saving' | 'saved'>('saved')
   const [docName, setDocName] = useState<string | null>(null)
   const [notFound, setNotFound] = useState(false)
@@ -713,6 +712,7 @@ export default function DocumentEditorPage() {
         const manager = getUndoManager(activePageId)
         if (e.shiftKey) manager.redo()
         else manager.undo()
+        setDeleteNotice(null)
         return
       }
       if (command && e.key.toLowerCase() === 'd') {
@@ -886,6 +886,7 @@ export default function DocumentEditorPage() {
     setActivePageId(pageId)
     setSelectedIds([ROOT_ID])
     setEditingId(null)
+    setDeleteNotice(null)
   }
 
   function handleAddPage() {
@@ -993,30 +994,6 @@ export default function DocumentEditorPage() {
     setEditingId(null)
   }
 
-  function queueImageDelete(pageId: string, src: string) {
-    if (pendingImageDeleteTimersRef.current.has(src)) return
-    const timeout = window.setTimeout(() => {
-      pendingImageDeleteTimersRef.current.delete(src)
-      // Duplicated image layers can intentionally share a backing URL on the
-      // same page. Only delete after confirming no surviving current or
-      // undo-retained node still references it.
-      const remainingTree = toPlainTree(getYDoc(pageId).doc)
-      if (remainingTree && imageSources(remainingTree).includes(src)) return
-      void deleteUploadedImage(src).catch((cause) => {
-        setOperationError(cause instanceof Error ? cause.message : 'The uploaded image could not be removed.')
-      })
-    }, 5500)
-    pendingImageDeleteTimersRef.current.set(src, timeout)
-  }
-
-  function imageSources(node: ReturnType<typeof findNode>): string[] {
-    if (!node) return []
-    return [
-      ...(node.kind === 'image' ? [node.src, ...(node.retainedSources ?? [])].filter((src): src is string => Boolean(src)) : []),
-      ...(node.children ?? []).flatMap((child) => imageSources(child)),
-    ]
-  }
-
   function handleRemoveMany(ids: string[]) {
     if (!activePageId || !tree) return
     const removable = ids.filter((id) => id !== ROOT_ID && findNode(tree, id))
@@ -1032,17 +1009,18 @@ export default function DocumentEditorPage() {
       parent ??
       tree
 
-    const queuedImageSources = removable.flatMap((id) => imageSources(findNode(tree, id)))
     const undoManager = getUndoManager(activePageId)
+    const doc = getYDoc(activePageId).doc
+    const before = undoManager.undoStack.length
     undoManager.stopCapturing()
     for (const id of removable) {
-      removeNode(getYDoc(activePageId).doc, id)
+      removeNode(doc, id)
     }
-    for (const src of queuedImageSources) queueImageDelete(activePageId, src)
     undoManager.stopCapturing()
     setSelectedIds([fallback.id])
     setEditingId(null)
-    setDeleteNotice({ count: removable.length, deletedIds: removable, imageSources: queuedImageSources })
+    const undoEntry = undoManager.undoStack[before]
+    setDeleteNotice(undoEntry ? { pageId: activePageId, deletedIds: removable, undoEntry } : null)
   }
 
   function handleRemove(id: string) {
@@ -1050,16 +1028,14 @@ export default function DocumentEditorPage() {
   }
 
   function handleUndoDelete() {
-    if (!activePageId || !deleteNotice) return
-    for (const src of deleteNotice.imageSources) {
-      const timeout = pendingImageDeleteTimersRef.current.get(src)
-      if (timeout != null) window.clearTimeout(timeout)
-      pendingImageDeleteTimersRef.current.delete(src)
-    }
-    getUndoManager(activePageId).undo()
-    setSelectedIds(deleteNotice.deletedIds)
-    setEditingId(null)
     setDeleteNotice(null)
+    if (!activePageId || deleteNotice?.pageId !== activePageId) return
+    const manager = getUndoManager(activePageId)
+    if (manager.undoStack.at(-1) !== deleteNotice.undoEntry) return
+    if (manager.undo()) {
+      setSelectedIds(deleteNotice.deletedIds)
+      setEditingId(null)
+    }
   }
 
   function handleReorder(draggedId: string, targetId: string) {
@@ -1632,7 +1608,7 @@ export default function DocumentEditorPage() {
                       <NotificationChip
                         action={<button type="button" onClick={handleUndoDelete}>Undo</button>}
                       >
-                        {deleteNotice.count === 1 ? 'Layer deleted' : `${deleteNotice.count} layers deleted`}
+                        {deleteNotice.deletedIds.length === 1 ? 'Layer deleted' : `${deleteNotice.deletedIds.length} layers deleted`}
                       </NotificationChip>
                     )}
                     {canvasOverflows && panHintVisible && (

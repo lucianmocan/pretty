@@ -92,6 +92,7 @@ export async function deleteYDoc(id: string): Promise<void> {
   if (entry) {
     await entry.persistence.clearData()
     docs.delete(id)
+    entry.doc.destroy()
     return
   }
   // Not loaded in this session (e.g. deleting from the dashboard without

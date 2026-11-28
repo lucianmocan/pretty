@@ -25,12 +25,21 @@ import { computeGroupBounds } from '../layout/group-geometry.ts'
 import { planFlexToCanvasPositions } from '../layout/layout-transition.ts'
 import { collectByKind } from '../layout/tree-utils.ts'
 import { withCopiedImageSources, type ImageCopyDependencies } from '../images/copy-sources.ts'
+import { collectLocalImageSources } from '../images/image-sources.ts'
+import { retainPageImages, retainedPageImageSources } from './retained-page-images.ts'
 import {
   resolveThemeBackground,
   resolveThemeLineNumberForeground,
 } from '../presets/custom-syntax-themes.ts'
 
 export const ROOT_ID = 'root'
+
+export function pageImageSources(doc: Y.Doc): Set<string> {
+  const tree = toPlainTree(doc)
+  const all = collectLocalImageSources(tree ? [tree] : [])
+  for (const src of retainedPageImageSources(doc)) all.add(src)
+  return all
+}
 
 export function getRootMap(doc: Y.Doc): Y.Map<unknown> {
   return doc.getMap(LAYOUT_MAP)
@@ -423,6 +432,8 @@ export function removeNode(doc: Y.Doc, id: string) {
   if (id === ROOT_ID) return
   const info = findParentInfo(root, id)
   if (!info) return
+  const removedNode = info.children.get(info.index).toJSON() as LayoutNode
+  retainPageImages(doc, collectLocalImageSources([removedNode]))
   doc.transact(() => {
     info.children.delete(info.index, 1)
   }, LAYOUT_MUTATION_ORIGIN)
@@ -516,6 +527,15 @@ interface ClipboardEntry {
   content: Map<string, JSONContent>
 }
 let nodeClipboard: { source: Y.Doc; entries: ClipboardEntry[] } | null = null
+const pendingClipboardImages = new Set<Set<string>>()
+
+export function clipboardImageSources(): Set<string> {
+  const sources = collectLocalImageSources(nodeClipboard?.entries.map(({ node }) => node) ?? [], false)
+  for (const pending of pendingClipboardImages) {
+    for (const src of pending) sources.add(src)
+  }
+  return sources
+}
 
 export function hasClipboardContent(): boolean {
   return nodeClipboard !== null
@@ -574,6 +594,7 @@ export async function pasteClipboard(
       return { plan, content: entry.content, node: buildYNode(plan.node) }
     })
 
+    retainPageImages(doc, collectLocalImageSources(prepared.map(({ plan }) => plan.node)))
     doc.transact(() => {
       for (const { plan, content } of prepared) {
         for (const { sourceId, duplicateId } of plan.contentPairs) {
@@ -589,7 +610,14 @@ export async function pasteClipboard(
   }
 
   if (source === doc) return insert(new Map())
-  return withCopiedImageSources(entries.map(({ node }) => node), insert, options.images)
+  const nodes = entries.map(({ node }) => node)
+  const sources = collectLocalImageSources(nodes, false)
+  pendingClipboardImages.add(sources)
+  try {
+    return await withCopiedImageSources(nodes, insert, options.images)
+  } finally {
+    pendingClipboardImages.delete(sources)
+  }
 }
 
 /**
@@ -719,6 +747,15 @@ export function updateImageProps(
   const root = ensureRootFrame(doc)
   const node = findNodeMap(root, id)
   if (!node || node.get('kind') !== 'image') return
+  if ('src' in patch || 'retainedSources' in patch) {
+    const image = node.toJSON() as LayoutNode
+    retainPageImages(doc, [
+      image.src,
+      ...(image.retainedSources ?? []),
+      patch.src,
+      ...(patch.retainedSources ?? []),
+    ])
+  }
   doc.transact(() => {
     for (const [key, value] of Object.entries(patch)) {
       node.set(key, value)
