@@ -22,7 +22,7 @@ import {
   Type,
 } from 'lucide-react'
 import type { LayoutNode } from '@/lib/layout/types'
-import type { PageNumberSettings } from '@/lib/documents/manifest'
+import { samePageOrder, type PageNumberSettings } from '@/lib/documents/manifest'
 import { resolvePageNumber } from '@/lib/documents/page-numbers'
 import { updateNodeLabel } from '@/lib/yjs/layout-store'
 import { getYDoc, LAYOUT_MAP } from '@/lib/yjs/doc-store'
@@ -438,7 +438,7 @@ export function LayersPanel({
   onDeletePage: (pageId: string) => Promise<void>
   onDuplicatePage: (pageId: string) => Promise<void>
   onRenamePage: (pageId: string, name: string) => void
-  onReorderPages: (pageIds: string[]) => void
+  onReorderPages: (pageIds: readonly string[], expectedOrder: readonly string[]) => void
   onSelectNode: (id: string, additive: boolean) => void
   onSetEditing: (id: string | null) => void
   onReorderNode: (draggedId: string, targetId: string) => void
@@ -461,7 +461,7 @@ export function LayersPanel({
   // repainting a large export subtree whenever pages are reordered.
   const pageMountOrder = useStablePageMountOrder(pageIds)
   const panelRef = useRef<HTMLElement>(null)
-  const draggedPageIdRef = useRef<string | null>(null)
+  const pageDragRef = useRef<{ pageId: string; startingOrder: readonly string[] } | null>(null)
   const activeResizeCleanupRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -678,7 +678,7 @@ export function LayersPanel({
     const next = [...pageIds]
     next.splice(from, 1)
     next.splice(to, 0, pageId)
-    onReorderPages(next)
+    onReorderPages(next, pageIds)
   }
 
   function pageKeyboardReorderHandlers(pageId: string) {
@@ -688,9 +688,11 @@ export function LayersPanel({
         if (!event.altKey) return
         if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
           event.preventDefault()
+          event.stopPropagation()
           movePageBy(pageId, -1)
         } else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
           event.preventDefault()
+          event.stopPropagation()
           movePageBy(pageId, 1)
         }
       },
@@ -699,10 +701,13 @@ export function LayersPanel({
     }
   }
 
-  function pageOrderForDrop(draggedId: string, position: PageDropPosition): string[] | null {
-    if (!pageIds.includes(draggedId) || !pageIds.includes(position.pageId)) return null
-    if (draggedId === position.pageId) return [...pageIds]
-    const next = pageIds.filter((id) => id !== draggedId)
+  function pageOrderForDrop(
+    startingOrder: readonly string[],
+    draggedId: string,
+    position: PageDropPosition,
+  ): string[] | null {
+    if (!startingOrder.includes(position.pageId) || draggedId === position.pageId) return null
+    const next = startingOrder.filter((id) => id !== draggedId)
     const insertAt = next.indexOf(position.pageId) + (position.edge === 'after' ? 1 : 0)
     next.splice(insertAt, 0, draggedId)
     return next
@@ -729,10 +734,14 @@ export function LayersPanel({
       onDragOver: (event: React.DragEvent<HTMLOListElement>) => {
         if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return
         event.preventDefault()
+        const drag = pageDragRef.current
+        if (!drag || !samePageOrder(drag.startingOrder, pageIds)) {
+          setPageDropPosition(null)
+          return
+        }
         const position = positionFromPointer(event)
-        const draggedId = draggedPageIdRef.current
-        const next = position && draggedId ? pageOrderForDrop(draggedId, position) : null
-        if (!position || !next || next.every((id, index) => id === pageIds[index])) {
+        const next = position ? pageOrderForDrop(drag.startingOrder, drag.pageId, position) : null
+        if (!position || !next || samePageOrder(next, drag.startingOrder)) {
           setPageDropPosition(null)
           return
         }
@@ -748,14 +757,18 @@ export function LayersPanel({
         if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return
         event.preventDefault()
         const draggedId = event.dataTransfer.getData(PAGE_DRAG_TYPE)
+        const drag = pageDragRef.current
         const position = positionFromPointer(event)
+        pageDragRef.current = null
         setPageDropPosition(null)
-        if (!draggedId || !position) return
+        if (!drag || drag.pageId !== draggedId || !position) return
         // The target is a gap, not a page replacement. Remove the dragged
         // page first, then insert directly before/after the hovered page in
         // the remaining order.
-        const next = pageOrderForDrop(draggedId, position)
-        if (next && !next.every((id, index) => id === pageIds[index])) onReorderPages(next)
+        const next = pageOrderForDrop(drag.startingOrder, draggedId, position)
+        if (next && !samePageOrder(next, drag.startingOrder)) {
+          onReorderPages(next, drag.startingOrder)
+        }
       },
     }
   }
@@ -768,12 +781,12 @@ export function LayersPanel({
           event.preventDefault()
           return
         }
-        draggedPageIdRef.current = pageId
+        pageDragRef.current = { pageId, startingOrder: [...pageIds] }
         event.dataTransfer.setData(PAGE_DRAG_TYPE, pageId)
         event.dataTransfer.effectAllowed = 'move'
       },
       onDragEnd: () => {
-        draggedPageIdRef.current = null
+        pageDragRef.current = null
         setPageDropPosition(null)
       },
     }

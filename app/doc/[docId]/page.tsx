@@ -58,6 +58,8 @@ import {
   addPage,
   renamePage,
   reorderPages,
+  samePageOrder,
+  PageOrderConflictError,
 } from '@/lib/documents/manifest'
 import { AppMenubar } from '@/components/layout/app-menubar'
 import { RouteLoadingScreen } from '@/components/layout/route-loading'
@@ -357,7 +359,7 @@ export default function DocumentEditorPage() {
         return
       }
       const ids = getPageIds(docId)
-      setPageIds((current) => current.length === ids.length && current.every((id, i) => id === ids[i]) ? current : ids)
+      setPageIds((current) => samePageOrder(current, ids) ? current : ids)
       setPageNames(getPageNames(docId))
       setPageNumberSettings(getPageNumberSettings(docId))
       setCachedPageIds((current) => current.filter((id) => ids.includes(id)))
@@ -980,9 +982,14 @@ export default function DocumentEditorPage() {
     }
   }
 
-  function handleReorderPages(next: string[]) {
+  function handleReorderPages(next: readonly string[], expectedOrder: readonly string[]) {
     updateManifestInEditor(async () => {
-      await reorderPages(docId, next)
+      try {
+        await reorderPages(docId, next, expectedOrder)
+      } catch (error) {
+        if (error instanceof PageOrderConflictError) setPageIds(getPageIds(docId))
+        throw error
+      }
       setPageIds(getPageIds(docId))
     })
   }

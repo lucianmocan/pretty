@@ -65,10 +65,47 @@ test('a legacy single-page document keeps its page ID when the manifest is upgra
   mockStorage(t, JSON.stringify([{ id: 'legacy', name: 'Legacy', createdAt: 1, updatedAt: 2 }]))
   assert.deepEqual(getPageIds('legacy'), ['legacy'])
   const newPage = await addPage('legacy')
+  const startingOrder = getPageIds('legacy')
   await renameDocument('legacy', 'Renamed')
-  assert.deepEqual(getPageIds('legacy'), ['legacy', newPage])
+  await reorderPages('legacy', [newPage, 'legacy'], startingOrder)
+  assert.deepEqual(getPageIds('legacy'), [newPage, 'legacy'])
   assert.equal(listDocuments()[0].name, 'Renamed')
   assert.deepEqual(pendingPageDeletions(), [])
+})
+
+test('a second reorder from the same starting order cannot overwrite the first', async (t) => {
+  const storage = mockStorage(t)
+  const doc = await createDocument()
+  const second = await addPage(doc.id)
+  const third = await addPage(doc.id)
+  const startingOrder = getPageIds(doc.id)
+  const firstOrder = [third, doc.id, second]
+  await reorderPages(doc.id, firstOrder, startingOrder)
+  const committed = storage.read()
+
+  await assert.rejects(
+    reorderPages(doc.id, [second, third, doc.id], startingOrder),
+    /page order changed/,
+  )
+  assert.deepEqual(getPageIds(doc.id), firstOrder)
+  assert.equal(storage.read(), committed)
+
+  await reorderPages(doc.id, startingOrder, getPageIds(doc.id))
+  assert.deepEqual(getPageIds(doc.id), startingOrder)
+})
+
+test('a reorder rejects duplicate, missing, and foreign pages even from the latest order', async (t) => {
+  const storage = mockStorage(t)
+  const doc = await createDocument()
+  const second = await addPage(doc.id)
+  const current = getPageIds(doc.id)
+  const committed = storage.read()
+
+  for (const malformed of [[second, second], [second], [second, 'foreign']]) {
+    await assert.rejects(reorderPages(doc.id, malformed, current), /each current page exactly once/)
+  }
+  assert.equal(storage.read(), committed)
+  assert.deepEqual(getPageIds(doc.id), current)
 })
 
 test('a rejected manifest write leaves page and document deletion uncommitted', async (t) => {
@@ -109,8 +146,9 @@ test('a failed image cleanup leaves the page off the manifest and can resume fro
   const storage = mockStorage(t)
   const doc = await createDocument()
   const pageId = await addPage(doc.id)
+  const startingOrder = getPageIds(doc.id)
   await removePage(doc.id, pageId)
-  await assert.rejects(reorderPages(doc.id, [pageId]), /page list changed/)
+  await assert.rejects(reorderPages(doc.id, [pageId, doc.id], startingOrder), /page order changed/)
   assert.deepEqual(getPageIds(doc.id), [doc.id])
   assert.deepEqual(pendingPageDeletions(), [pageId])
 

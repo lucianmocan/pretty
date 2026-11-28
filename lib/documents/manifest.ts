@@ -344,14 +344,31 @@ export function setPageNumberSettings(docId: string, settings: PageNumberSetting
   })
 }
 
-export function reorderPages(docId: string, pageIds: string[]): Promise<void> {
+export function samePageOrder(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
+}
+
+export class PageOrderConflictError extends Error {
+  constructor() {
+    super('The page order changed. Try again from the updated list.')
+    this.name = 'PageOrderConflictError'
+  }
+}
+
+export function reorderPages(
+  docId: string,
+  pageIds: readonly string[],
+  expectedOrder: readonly string[],
+): Promise<void> {
   return updateManifest(({ documents }) => {
     const doc = requireDocument(documents, docId)
     const current = pageIdsOf(doc)
+    // Compare inside the manifest lock, immediately before editing the list.
+    if (!samePageOrder(current, expectedOrder)) throw new PageOrderConflictError()
+
     const requested = new Set(pageIds)
-    // A tab with stale page IDs must never bring a queued deletion back.
     if (requested.size !== current.length || pageIds.length !== current.length || current.some((id) => !requested.has(id))) {
-      throw new Error('The page list changed. Reload the document before reordering.')
+      throw new Error('The new order must include each current page exactly once.')
     }
     doc.pageIds = [...pageIds]
     doc.updatedAt = Date.now()
