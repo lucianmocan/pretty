@@ -3,8 +3,9 @@
 import { fetchUpdates } from 'y-indexeddb'
 import { listDocuments, deleteDocumentMeta, removePage } from '@/lib/documents/manifest'
 import { deleteUploadedImage } from '@/lib/images/client'
+import { withImageStorageLock } from '@/lib/images/image-storage-lock'
 import { deleteYDoc, getYDoc } from '@/lib/yjs/doc-store'
-import { clipboardImageSources, pageImageSources } from '@/lib/yjs/layout-store'
+import { pageImageSources } from '@/lib/yjs/layout-store'
 import { clearLegacyDocumentPreview, clearPagePreview } from '@/lib/documents/preview'
 import { clearLayoutTreeCache } from '@/lib/use-layout-tree'
 import { processPendingPageDeletions } from '@/lib/documents/pending-page-deletions'
@@ -43,7 +44,6 @@ const browserDeletionDependencies: PageDeletionDependencies = {
     }
     return sources
   },
-  isImagePinned: (src) => clipboardImageSources().has(src),
   deleteImage: deleteUploadedImage,
   deleteLocalPage: deleteYDoc,
 }
@@ -54,14 +54,8 @@ async function cleanupPage(pageId: string): Promise<void> {
   await clearPagePreview(pageId)
 }
 
-let cleanupTail = Promise.resolve()
-
 export function retryPendingPageDeletions(): void {
-  cleanupTail = cleanupTail.then(async () => {
-    const run = () => processPendingPageDeletions(cleanupPage)
-    if (navigator.locks) await navigator.locks.request('scripture:page-cleanup', run)
-    else await run()
-  }).catch((error) => {
+  void withImageStorageLock(() => processPendingPageDeletions(cleanupPage)).catch((error) => {
     console.warn('Page cleanup will retry when the workspace reopens.', error)
   })
 }

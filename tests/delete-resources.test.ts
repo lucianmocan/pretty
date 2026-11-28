@@ -3,7 +3,7 @@ import test from 'node:test'
 import * as Y from 'yjs'
 import { deletePageResources } from '../lib/documents/delete-resources.ts'
 import { collectLocalImageSources } from '../lib/images/image-sources.ts'
-import { clipboardImageSources, copyNodesToClipboard, pageImageSources, removeNode, seedRootFrame } from '../lib/yjs/layout-store.ts'
+import { pageImageSources, removeNode, seedRootFrame } from '../lib/yjs/layout-store.ts'
 
 test('page cleanup removes unique images before local IndexedDB', async () => {
   const calls: string[] = []
@@ -57,11 +57,10 @@ test('page cleanup keeps local page data when image cleanup fails', async () => 
   assert.deepEqual(calls, ['image'])
 })
 
-test('page cleanup skips blobs referenced by a legacy page or the clipboard', async (t) => {
+test('page cleanup skips blobs referenced by a legacy page or its history', async (t) => {
   const source = new Y.Doc()
   const legacyPage = new Y.Doc()
   t.after(() => {
-    copyNodesToClipboard(source, [])
     source.destroy()
     legacyPage.destroy()
   })
@@ -69,7 +68,6 @@ test('page cleanup skips blobs referenced by a legacy page or the clipboard', as
     children: [
       { id: 'shared', kind: 'image', src: 'local:shared' },
       { id: 'history', kind: 'image', src: 'local:history' },
-      { id: 'copied', kind: 'image', src: 'local:copied' },
       { id: 'exclusive', kind: 'image', src: 'local:exclusive' },
     ],
   })
@@ -80,13 +78,11 @@ test('page cleanup skips blobs referenced by a legacy page or the clipboard', as
     ],
   })
   removeNode(legacyPage, 'history')
-  copyNodesToClipboard(source, ['copied'])
 
   const deleted: string[] = []
   await deletePageResources('page-1', {
     loadImageSources: async () => pageImageSources(source),
     loadProtectedImageSources: async () => pageImageSources(legacyPage),
-    isImagePinned: (src) => clipboardImageSources().has(src),
     async deleteImage(src) {
       deleted.push(src)
     },

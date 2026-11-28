@@ -4,7 +4,9 @@ import * as Y from 'yjs'
 import { deletePageResources } from '../lib/documents/delete-resources.ts'
 import { collectByKind } from '../lib/layout/tree-utils.ts'
 import { blockFragmentName } from '../lib/yjs/doc-store.ts'
-import { copyNodesToClipboard, pageImageSources, pasteClipboard, ROOT_ID, seedRootFrame, toPlainTree } from '../lib/yjs/layout-store.ts'
+import {
+  copyNodesToClipboard, pageImageSources, pasteClipboard, removeNode, ROOT_ID, seedRootFrame, toPlainTree,
+} from '../lib/yjs/layout-store.ts'
 import { setStaticBlockPlainText, staticBlockText } from '../lib/tiptap/static-block-document.ts'
 
 test('a pasted frame keeps its assets and text after the source page is deleted', async (t) => {
@@ -22,10 +24,7 @@ test('a pasted frame keeps its assets and text after the source page is deleted'
   ])
   const copied: string[] = []
   const images = {
-    async duplicateImage(src: string) {
-      const blob = blobs.get(src)
-      assert.ok(blob)
-      copied.push(src)
+    async storeImage(blob: Blob) {
       blobs.set('local:destination', blob)
       return 'local:destination'
     },
@@ -47,10 +46,17 @@ test('a pasted frame keeps its assets and text after the source page is deleted'
   })
   setStaticBlockPlainText(source.getXmlFragment(blockFragmentName('text')), 'Copied text')
 
-  copyNodesToClipboard(source, ['frame'])
+  await copyNodesToClipboard(source, ['frame'], {
+    async readImage(src) {
+      const blob = blobs.get(src)
+      assert.ok(blob)
+      copied.push(src)
+      return blob
+    },
+  })
   const [pastedId] = await pasteClipboard(destination, ROOT_ID, { images })
   assert.ok(pastedId)
-  copyNodesToClipboard(source, [])
+  await copyNodesToClipboard(source, [])
   await deletePageResources('source', {
     loadImageSources: async () => pageImageSources(source),
     loadProtectedImageSources: async () => pageImageSources(destination),
@@ -84,13 +90,13 @@ test('a partial image copy failure leaves the destination and its storage untouc
       { id: 'missing', kind: 'image', src: 'local:missing' },
     ],
   })
-  copyNodesToClipboard(source, ['first', 'missing'])
+  await copyNodesToClipboard(source, ['first', 'missing'], { readImage: async (src) => new Blob([src]) })
   const assets = new Set(['local:first'])
 
   await assert.rejects(pasteClipboard(destination, ROOT_ID, {
     images: {
-      async duplicateImage(src) {
-        if (!assets.has(src)) throw new Error('Image unavailable')
+      async storeImage(blob) {
+        if (!assets.has(await blob.text())) throw new Error('Image unavailable')
         assets.add('local:copy')
         return 'local:copy'
       },
@@ -112,14 +118,14 @@ test('a destination that becomes unavailable during paste releases the copied im
     destination.destroy()
   })
   seedRootFrame(source, { children: [{ id: 'image', kind: 'image', src: 'local:source' }] })
-  copyNodesToClipboard(source, ['image'])
+  await copyNodesToClipboard(source, ['image'], { readImage: async () => new Blob(['image']) })
   const deleted: string[] = []
   let destinationAvailable = true
 
   await assert.rejects(pasteClipboard(destination, ROOT_ID, {
     canCommit: () => destinationAvailable,
     images: {
-      async duplicateImage() {
+      async storeImage() {
         destinationAvailable = false
         return 'local:copy'
       },
@@ -137,7 +143,7 @@ test('pasting on the same page keeps the existing local image reference', async 
   const doc = new Y.Doc()
   t.after(() => doc.destroy())
   seedRootFrame(doc, { children: [{ id: 'image', kind: 'image', src: 'local:source' }] })
-  copyNodesToClipboard(doc, ['image'])
+  await copyNodesToClipboard(doc, ['image'], { readImage: async () => new Blob(['image']) })
 
   // This path works without a browser blob store because the page owns the image.
   const [id] = await pasteClipboard(doc, ROOT_ID)
@@ -145,4 +151,47 @@ test('pasting on the same page keeps the existing local image reference', async 
   assert.ok(tree)
   assert.notEqual(id, 'image')
   assert.deepEqual(collectByKind(tree, 'image').map(({ src }) => src), ['local:source', 'local:source'])
+})
+
+test('an immediate paste waits for the clipboard snapshot and the accepted cut', async (t) => {
+  const doc = new Y.Doc()
+  t.after(async () => {
+    await copyNodesToClipboard(doc, [])
+    doc.destroy()
+  })
+  seedRootFrame(doc, { children: [{ id: 'image', kind: 'image', src: 'local:source' }] })
+  const read = Promise.withResolvers<Blob>()
+  const cut = copyNodesToClipboard(doc, ['image'], {
+    readImage: () => read.promise,
+    onCopied: () => removeNode(doc, 'image'),
+  })
+  const paste = pasteClipboard(doc, ROOT_ID)
+  assert.deepEqual(toPlainTree(doc)?.children?.map(({ id }) => id), ['image'])
+
+  read.resolve(new Blob(['image']))
+  assert.equal(await cut, true)
+  const [pasted] = await paste
+  assert.notEqual(pasted, 'image')
+  assert.deepEqual(toPlainTree(doc)?.children?.map(({ id }) => id), [pasted])
+})
+
+test('a missing image does not cut the source or overwrite the last successful copy', async (t) => {
+  const doc = new Y.Doc()
+  t.after(async () => {
+    await copyNodesToClipboard(doc, [])
+    doc.destroy()
+  })
+  seedRootFrame(doc, { children: [
+    { id: 'text', kind: 'text' },
+    { id: 'image', kind: 'image', src: 'local:missing' },
+  ] })
+  await copyNodesToClipboard(doc, ['text'])
+  await assert.rejects(copyNodesToClipboard(doc, ['image'], {
+    async readImage() { throw new Error('Image unavailable') },
+    onCopied: () => removeNode(doc, 'image'),
+  }), /Image unavailable/)
+  assert.deepEqual(toPlainTree(doc)?.children?.map(({ id }) => id), ['text', 'image'])
+
+  const [pasted] = await pasteClipboard(doc, ROOT_ID)
+  assert.equal(toPlainTree(doc)?.children?.find(({ id }) => id === pasted)?.kind, 'text')
 })

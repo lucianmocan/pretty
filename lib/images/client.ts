@@ -38,13 +38,16 @@ export async function uploadImageFile(file: File | Blob, _filename?: string): Pr
   return toLocalImageSrc(id)
 }
 
-/** Creates a separately-owned copy of an uploaded image. Pages must not
- * share the same stored id: deleting either page also deletes its image
- * resources, which would otherwise leave the remaining page broken. */
-export async function duplicateUploadedImage(src: string): Promise<string> {
+/** Reads an immutable blob from local image storage. */
+export async function readUploadedImage(src: string): Promise<Blob> {
   const id = parseLocalImageSrc(src)
-  if (!id) throw new Error('Cannot duplicate an image that has no local reference.')
+  if (!id) throw new Error('Cannot read an image that has no local reference.')
   const blob = await getImageBlob(id)
   if (!blob) throw new Error('The original image could not be found in local storage.')
-  return uploadImageFile(blob)
+  return blob
+}
+
+/** Stores an independently owned copy of an uploaded image. */
+export async function duplicateUploadedImage(src: string): Promise<string> {
+  return uploadImageFile(await readUploadedImage(src))
 }

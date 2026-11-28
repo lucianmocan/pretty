@@ -24,8 +24,10 @@ import type { NodeGeometry } from '@/lib/layout/geometry'
 import { computeGroupBounds } from '../layout/group-geometry.ts'
 import { planFlexToCanvasPositions } from '../layout/layout-transition.ts'
 import { collectByKind } from '../layout/tree-utils.ts'
-import { withCopiedImageSources, type ImageCopyDependencies } from '../images/copy-sources.ts'
+import { withCopiedImageSources } from '../images/copy-sources.ts'
 import { collectLocalImageSources } from '../images/image-sources.ts'
+import { deleteUploadedImage, readUploadedImage, uploadImageFile } from '../images/client.ts'
+import { withImageStorageLock } from '../images/image-storage-lock.ts'
 import { retainPageImages, retainedPageImageSources } from './retained-page-images.ts'
 import {
   resolveThemeBackground,
@@ -526,22 +528,27 @@ interface ClipboardEntry {
   node: LayoutNode
   content: Map<string, JSONContent>
 }
-let nodeClipboard: { source: Y.Doc; entries: ClipboardEntry[] } | null = null
-const pendingClipboardImages = new Set<Set<string>>()
-
-export function clipboardImageSources(): Set<string> {
-  const sources = collectLocalImageSources(nodeClipboard?.entries.map(({ node }) => node) ?? [], false)
-  for (const pending of pendingClipboardImages) {
-    for (const src of pending) sources.add(src)
-  }
-  return sources
+interface ClipboardSnapshot {
+  source: Y.Doc
+  entries: ClipboardEntry[]
+  images: ReadonlyMap<string, Blob>
 }
+
+let nodeClipboard: ClipboardSnapshot | null = null
+let pendingClipboard: Promise<ClipboardSnapshot> | null = null
 
 export function hasClipboardContent(): boolean {
-  return nodeClipboard !== null
+  return pendingClipboard !== null || nodeClipboard !== null
 }
 
-export function copyNodesToClipboard(doc: Y.Doc, ids: string[]) {
+export async function copyNodesToClipboard(
+  doc: Y.Doc,
+  ids: string[],
+  { readImage = readUploadedImage, onCopied }: {
+    readImage?: (src: string) => Promise<Blob>
+    onCopied?: () => void
+  } = {},
+): Promise<boolean> {
   const root = ensureRootFrame(doc)
   const entries: ClipboardEntry[] = []
   for (const id of ids) {
@@ -560,17 +567,48 @@ export function copyNodesToClipboard(doc: Y.Doc, ids: string[]) {
     collect(node)
     entries.push({ node, content })
   }
-  nodeClipboard = entries.length > 0 ? { source: doc, entries } : null
+  if (entries.length === 0) {
+    nodeClipboard = null
+    pendingClipboard = null
+    return false
+  }
+
+  const sources = collectLocalImageSources(entries.map(({ node }) => node), false)
+  const images = new Map<string, Blob>()
+  async function captureImages(): Promise<ClipboardSnapshot> {
+    for (const src of sources) images.set(src, await readImage(src))
+    return { source: doc, entries, images }
+  }
+
+  // Keep Blob handles in this tab's clipboard. Purging a source page can
+  // remove its IndexedDB entries as soon as this read finishes.
+  const capture = sources.size ? withImageStorageLock(captureImages, 'shared') : captureImages()
+  pendingClipboard = capture
+  try {
+    const snapshot = await capture
+    if (pendingClipboard !== capture) return false
+    nodeClipboard = snapshot
+    onCopied?.()
+    return true
+  } catch (error) {
+    if (pendingClipboard !== capture) return false
+    throw error
+  } finally {
+    if (pendingClipboard === capture) pendingClipboard = null
+  }
 }
 
 export async function pasteClipboard(
   doc: Y.Doc,
   parentId: string,
-  options: { images?: ImageCopyDependencies; canCommit?: () => boolean } = {},
+  options: {
+    images?: { storeImage: (blob: Blob) => Promise<string>; deleteImage: (src: string) => Promise<void> }
+    canCommit?: () => boolean
+  } = {},
 ): Promise<string[]> {
-  const clipboard = nodeClipboard
+  const clipboard = pendingClipboard ? await pendingClipboard : nodeClipboard
   if (!clipboard) return []
-  const { source, entries } = clipboard
+  const { source, entries, images } = clipboard
 
   function insert(copies: ReadonlyMap<string, string>): string[] {
     if (doc.isDestroyed || options.canCommit?.() === false) {
@@ -610,14 +648,15 @@ export async function pasteClipboard(
   }
 
   if (source === doc) return insert(new Map())
-  const nodes = entries.map(({ node }) => node)
-  const sources = collectLocalImageSources(nodes, false)
-  pendingClipboardImages.add(sources)
-  try {
-    return await withCopiedImageSources(nodes, insert, options.images)
-  } finally {
-    pendingClipboardImages.delete(sources)
-  }
+  const storeImage = options.images?.storeImage ?? uploadImageFile
+  return withCopiedImageSources(entries.map(({ node }) => node), insert, {
+    async duplicateImage(src) {
+      const blob = images.get(src)
+      if (!blob) throw new Error('The copied image is unavailable.')
+      return storeImage(blob)
+    },
+    deleteImage: options.images?.deleteImage ?? deleteUploadedImage,
+  })
 }
 
 /**

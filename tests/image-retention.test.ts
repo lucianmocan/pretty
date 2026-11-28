@@ -5,7 +5,6 @@ import { deletePageResources } from '../lib/documents/delete-resources.ts'
 import { findNode } from '../lib/layout/tree-utils.ts'
 import { LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
 import {
-  clipboardImageSources,
   copyNodesToClipboard,
   pageImageSources,
   pasteClipboard,
@@ -55,30 +54,34 @@ test('a delayed cut and paste can read the image even after deleting the source 
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
   const source = new Y.Doc()
   const destination = new Y.Doc()
-  t.after(() => {
-    copyNodesToClipboard(destination, [])
+  t.after(async () => {
+    await copyNodesToClipboard(destination, [])
     source.destroy()
     destination.destroy()
   })
   const blobs = new Map([['local:source', new Blob(['cut pixels'])]])
   seedRootFrame(source, { children: [{ id: 'image', kind: 'image', src: 'local:source' }] })
-  copyNodesToClipboard(source, ['image'])
+  await copyNodesToClipboard(source, ['image'], {
+    async readImage(src) {
+      const blob = blobs.get(src)
+      assert.ok(blob)
+      return blob
+    },
+  })
   removeNode(source, 'image')
   t.mock.timers.tick(10_000)
   assert.deepEqual([...pageImageSources(source)], ['local:source'])
   await deletePageResources('source', {
     loadImageSources: async () => pageImageSources(source),
     loadProtectedImageSources: async () => new Set(),
-    isImagePinned: (src) => clipboardImageSources().has(src),
     deleteImage: async (src) => { blobs.delete(src) },
     deleteLocalPage: async () => { source.destroy() },
   })
+  assert.equal(blobs.has('local:source'), false)
 
   const [pastedId] = await pasteClipboard(destination, ROOT_ID, {
     images: {
-      async duplicateImage(src) {
-        const blob = blobs.get(src)
-        assert.ok(blob)
+      async storeImage(blob) {
         blobs.set('local:destination', blob)
         return 'local:destination'
       },

@@ -767,21 +767,12 @@ export default function DocumentEditorPage() {
         if (next.length > 0) handleSelectionChange(next)
         return
       }
-      if (command && e.key.toLowerCase() === 'c') {
+      if (command && ['c', 'x'].includes(e.key.toLowerCase())) {
         if (!activePageId) return
         const ids = selectedIds.filter((id) => id !== ROOT_ID)
         if (ids.length === 0) return
         e.preventDefault()
-        copyNodesToClipboard(getYDoc(activePageId).doc, ids)
-        return
-      }
-      if (command && e.key.toLowerCase() === 'x') {
-        if (!activePageId) return
-        const ids = selectedIds.filter((id) => id !== ROOT_ID)
-        if (ids.length === 0) return
-        e.preventDefault()
-        copyNodesToClipboard(getYDoc(activePageId).doc, ids)
-        handleRemoveMany(ids)
+        void handleCopySelection(ids, e.key.toLowerCase() === 'x')
         return
       }
       if (command && e.key.toLowerCase() === 'v') {
@@ -1066,6 +1057,31 @@ export default function DocumentEditorPage() {
     if (!duplicateId) return
     setSelectedIds([duplicateId])
     setEditingId(null)
+  }
+
+  async function handleCopySelection(ids: string[], cut: boolean) {
+    if (!activePageId) return
+    const pageId = activePageId
+    const { doc } = getYDoc(pageId)
+    let changed = false
+    const markChanged = () => { changed = true }
+    if (cut) doc.on('update', markChanged)
+    setOperationError(null)
+    try {
+      await copyNodesToClipboard(doc, ids, {
+        onCopied: cut ? () => {
+          if (activePageIdRef.current !== pageId || doc.isDestroyed || deletingPageIdsRef.current.has(pageId)) return
+          if (changed) throw new Error('The page changed while preparing the cut. Try again.')
+          handleRemoveMany(ids)
+        } : undefined,
+      })
+    } catch (error) {
+      if (activePageIdRef.current === pageId) {
+        setOperationError(error instanceof Error ? error.message : 'The selection could not be copied.')
+      }
+    } finally {
+      if (cut) doc.off('update', markChanged)
+    }
   }
 
   function handleRemoveMany(ids: string[]) {

@@ -1,7 +1,6 @@
 export interface PageDeletionDependencies {
   loadImageSources: (pageId: string) => Promise<ReadonlySet<string>>
   loadProtectedImageSources: () => Promise<ReadonlySet<string>>
-  isImagePinned?: (src: string) => boolean
   deleteImage: (src: string) => Promise<void>
   deleteLocalPage: (pageId: string) => Promise<void>
 }
@@ -11,7 +10,7 @@ export async function deletePageResources(pageId: string, deps: PageDeletionDepe
   if (sources.size > 0) {
     const protectedSources = await deps.loadProtectedImageSources()
     for (const src of sources) {
-      if (!protectedSources.has(src) && !deps.isImagePinned?.(src)) {
+      if (!protectedSources.has(src)) {
         await deps.deleteImage(src)
       }
     }
