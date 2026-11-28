@@ -53,6 +53,12 @@ export function getYDoc(id: string): DocEntry {
       undoManager: null,
     }
     persistence.once('synced', () => {
+      persistence.db?.addEventListener('versionchange', (event) => {
+        if (event.newVersion === null && docs.get(id) === createdEntry) {
+          docs.delete(id)
+          doc.destroy()
+        }
+      })
       createdEntry.isSynced = true
       resolveSynced()
     })
@@ -90,14 +96,16 @@ export function getUndoManager(id: string): Y.UndoManager {
 export async function deleteYDoc(id: string): Promise<void> {
   const entry = docs.get(id)
   if (entry) {
-    await entry.persistence.clearData()
+    await entry.persistence.destroy()
     docs.delete(id)
     entry.doc.destroy()
-    return
   }
-  // Not loaded in this session (e.g. deleting from the dashboard without
-  // ever opening the doc) -- still need to clear its IndexedDB database.
-  await new IndexeddbPersistence(`scripture:${id}`, new Y.Doc()).clearData()
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(`scripture:${id}`)
+    request.onsuccess = () => resolve()
+    request.onerror = () => reject(request.error)
+    request.onblocked = () => reject(new Error('This page is still open in another tab.'))
+  })
 }
 
 // btoa-based, not Buffer -- this runs in the browser, where Buffer isn't polyfilled.

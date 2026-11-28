@@ -337,9 +337,3 @@ export async function waitForPagePreviewSurface(
   }
   throw new Error('Timed out while preparing the page preview.')
 }
-
-/** Removes current page snapshots plus bitmap previews from older versions. */
-export async function clearDocumentPreview(docId: string, pageIds: string[] = [docId]): Promise<void> {
-  clearLegacyDocumentPreview(docId)
-  await Promise.all(pageIds.map(clearPagePreview))
-}

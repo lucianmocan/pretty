@@ -16,7 +16,7 @@ const browserImageCopies: ImageCopyDependencies = {
  * references after the copies are ready. */
 export async function withCopiedImageSources<T>(
   nodes: LayoutNode[],
-  commit: (copies: ReadonlyMap<string, string>) => T,
+  commit: (copies: ReadonlyMap<string, string>) => T | Promise<T>,
   images = browserImageCopies,
 ): Promise<T> {
   const copies = new Map<string, string>()
@@ -24,7 +24,7 @@ export async function withCopiedImageSources<T>(
     for (const src of collectLocalImageSources(nodes, false)) {
       copies.set(src, await images.duplicateImage(src))
     }
-    return commit(copies)
+    return await commit(copies)
   } catch (error) {
     await Promise.allSettled(Array.from(copies.values(), (src) => images.deleteImage(src)))
     throw error

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import {
   type DocumentMeta,
+  DOCUMENT_MANIFEST_KEY,
   listDocuments,
   createDocument,
   renameDocument,
@@ -26,7 +27,7 @@ import {
 import { extractDocumentText } from '@/lib/documents/search-index'
 import { getYDoc } from '@/lib/yjs/doc-store'
 import { seedRootFrame } from '@/lib/yjs/layout-store'
-import { deleteDocument } from '@/lib/documents/delete-service'
+import { deleteDocument, retryPendingPageDeletions } from '@/lib/documents/delete-service'
 import { TEMPLATES, type Template } from '@/lib/templates'
 import { DocumentPreview } from '@/components/dashboard/document-preview'
 import { PageToolbar } from '@/components/layout/page-toolbar'
@@ -115,14 +116,26 @@ export default function DocumentsDashboardPage() {
   const [createError, setCreateError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [contentIndex, setContentIndex] = useState<Record<string, string>>({})
 
   useEffect(() => {
     // One-time bootstrap from localStorage, which isn't available during SSR
     // render -- an effect is the correct place to read it, not a lint dodge.
-    setDocs(listDocuments())
-    const onStorage = () => setDocs(listDocuments())
+    function refresh() {
+      try {
+        setDocs(listDocuments())
+        setWorkspaceError(null)
+      } catch (error) {
+        setWorkspaceError(error instanceof Error ? error.message : 'Could not open the workspace.')
+      }
+    }
+    refresh()
+    retryPendingPageDeletions()
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === DOCUMENT_MANIFEST_KEY || event.key === null) refresh()
+    }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [])
@@ -148,7 +161,7 @@ export default function DocumentsDashboardPage() {
       // had a chance to paint; search still reports its indexing state.
       for (const doc of missing) {
         if (cancelled) return
-        const text = await extractDocumentText(doc.id)
+        const text = await extractDocumentText(doc.id).catch(() => '')
         if (cancelled) return
         setContentIndex((prev) => (doc.id in prev ? prev : { ...prev, [doc.id]: text }))
       }
@@ -173,7 +186,7 @@ export default function DocumentsDashboardPage() {
     setCreating(true)
     setCreateError(null)
     try {
-      const meta = createDocument()
+      const meta = await createDocument()
       const { doc, synced } = getYDoc(meta.id)
       await synced
       seedRootFrame(doc, { rootProps: template.rootProps, children: template.children() })
@@ -186,14 +199,22 @@ export default function DocumentsDashboardPage() {
     }
   }
 
+  async function updateDocument(action: () => Promise<void>) {
+    setWorkspaceError(null)
+    try {
+      await action()
+      setDocs(listDocuments())
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : 'Could not update the document.')
+    }
+  }
+
   function handleRename(id: string, name: string) {
-    renameDocument(id, name || 'Untitled')
-    setDocs(listDocuments())
+    void updateDocument(() => renameDocument(id, name || 'Untitled'))
   }
 
   function handleTogglePin(id: string) {
-    togglePin(id)
-    setDocs(listDocuments())
+    void updateDocument(() => togglePin(id))
   }
 
   async function handleConfirmDelete() {
@@ -242,8 +263,9 @@ export default function DocumentsDashboardPage() {
 
       <div className="scripture-page">
         <main className="scripture-dashboard-main">
+          {workspaceError && <p className="scripture-error-text" role="alert">{workspaceError}</p>}
           {docs === null ? (
-            <RouteLoadingScreen label="Loading workspace…" />
+            !workspaceError && <RouteLoadingScreen label="Loading workspace…" />
           ) : (
             <>
               <section className="scripture-dashboard-overview" aria-labelledby="documents-heading">

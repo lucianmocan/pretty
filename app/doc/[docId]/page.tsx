@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -45,6 +46,7 @@ import {
 import type { PositionPatch, SizePatch } from '@/lib/layout/resize-geometry'
 import {
   getDocumentMeta,
+  DOCUMENT_MANIFEST_KEY,
   renameDocument,
   touchDocument,
   getPageIds,
@@ -63,7 +65,7 @@ import { EditorRegistryProvider } from '@/components/editor/editor-registry'
 import { CustomizeDialog } from '@/components/customize/customize-dialog'
 import { LayersPanel } from '@/components/layout/layers-panel'
 import { GeometryRegistryProvider } from '@/components/canvas/geometry-registry'
-import { deletePage } from '@/lib/documents/delete-service'
+import { deletePage, retryPendingPageDeletions } from '@/lib/documents/delete-service'
 import { duplicatePage } from '@/lib/documents/duplicate-page'
 import { resolvePageNumber } from '@/lib/documents/page-numbers'
 import { findNode, findParent } from '@/lib/layout/tree-utils'
@@ -261,8 +263,9 @@ export default function DocumentEditorPage() {
     pageId: string
     undoEntry: ReturnType<typeof getUndoManager>['undoStack'][number]
   } | null>(null)
-  const [saveState, setSaveState] = useState<'saving' | 'saved'>('saved')
+  const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saved')
   const [docName, setDocName] = useState<string | null>(null)
+  const renameRequest = useRef(0)
   const [notFound, setNotFound] = useState(false)
   const [gutterClickMode, setGutterClickMode] = useState<GutterClickMode>('highlight')
   const [imageEffectPreview, setImageEffectPreview] = useState<ImageEffectPreview | null>(null)
@@ -327,20 +330,50 @@ export default function DocumentEditorPage() {
   }, [zoom])
 
   useEffect(() => {
-    const meta = getDocumentMeta(docId)
-    if (!meta) {
-      setNotFound(true)
-      return
+    try {
+      const meta = getDocumentMeta(docId)
+      if (!meta) {
+        setNotFound(true)
+        return
+      }
+      setDocName(meta.name)
+      const ids = getPageIds(docId)
+      setPageIds(ids)
+      setPageNames(getPageNames(docId))
+      setPageNumberSettings(getPageNumberSettings(docId))
+      setActivePageId(ids[0])
+      setCachedPageIds(ids[0] ? [ids[0]] : [])
+      setSelectedIds(ids[0] ? [ROOT_ID] : [])
+      retryPendingPageDeletions()
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : 'Could not open the document.')
     }
-    setDocName(meta.name)
-    const ids = getPageIds(docId)
-    setPageIds(ids)
-    setPageNames(getPageNames(docId))
-    setPageNumberSettings(getPageNumberSettings(docId))
-    setActivePageId(ids[0])
-    setCachedPageIds(ids[0] ? [ids[0]] : [])
-    setSelectedIds(ids[0] ? [ROOT_ID] : [])
   }, [docId])
+
+  const refreshPagesFromStorage = useEffectEvent(() => {
+    try {
+      if (!getDocumentMeta(docId)) {
+        setNotFound(true)
+        return
+      }
+      const ids = getPageIds(docId)
+      setPageIds((current) => current.length === ids.length && current.every((id, i) => id === ids[i]) ? current : ids)
+      setPageNames(getPageNames(docId))
+      setPageNumberSettings(getPageNumberSettings(docId))
+      setCachedPageIds((current) => current.filter((id) => ids.includes(id)))
+      if (!activePageId || !ids.includes(activePageId)) handleSwitchPage(ids[0])
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : 'Could not refresh the document.')
+    }
+  })
+
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key === DOCUMENT_MANIFEST_KEY || event.key === null) refreshPagesFromStorage()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   useEffect(() => {
     if (notFound) router.replace('/dashboard')
@@ -401,15 +434,22 @@ export default function DocumentEditorPage() {
     void synced.then(() => {
       if (!cancelled) setSaveState('saved')
     })
+    async function persistRevision() {
+      try {
+        await touchDocument(docId)
+        if (!cancelled && !pendingTouch) setSaveState('saved')
+      } catch {
+        if (!cancelled && !pendingTouch) setSaveState('error')
+      }
+    }
     const handler = () => {
       setSaveState('saving')
       pendingTouch = true
       if (timeout) clearTimeout(timeout)
       timeout = setTimeout(() => {
-        touchDocument(docId)
         pendingTouch = false
         timeout = null
-        setSaveState('saved')
+        void persistRevision()
       }, 800)
     }
     doc.on('update', handler)
@@ -419,8 +459,8 @@ export default function DocumentEditorPage() {
       // A page switch or route change can happen inside the debounce window.
       // Persist the metadata revision so dashboard preview caches cannot remain
       // valid after the underlying Yjs document has already changed.
-      if (pendingTouch) touchDocument(docId)
       cancelled = true
+      if (pendingTouch) void persistRevision()
     }
   }, [docId, activePageId])
 
@@ -889,10 +929,19 @@ export default function DocumentEditorPage() {
     setDeleteNotice(null)
   }
 
+  function updateManifestInEditor(action: () => Promise<void>) {
+    setOperationError(null)
+    void action().catch((error) => {
+      setOperationError(error instanceof Error ? error.message : 'Could not update the document.')
+    })
+  }
+
   function handleAddPage() {
-    const pageId = addPage(docId)
-    setPageIds((prev) => [...prev, pageId])
-    handleSwitchPage(pageId)
+    updateManifestInEditor(async () => {
+      const pageId = await addPage(docId)
+      setPageIds(getPageIds(docId))
+      handleSwitchPage(pageId)
+    })
   }
 
   async function handleRemovePage(pageId: string) {
@@ -903,15 +952,18 @@ export default function DocumentEditorPage() {
       deletingPageIdsRef.current.delete(pageId)
     }
     setCachedPageIds((current) => removePageCanvas(current, pageId))
-    const next = pageIds.filter((id) => id !== pageId)
+    if (!getDocumentMeta(docId)) {
+      setNotFound(true)
+      return
+    }
+    const next = getPageIds(docId)
     setPageIds(next)
-    setPageNames((current) => {
-      const nextNames = { ...current }
-      delete nextNames[pageId]
-      return nextNames
-    })
+    setPageNames(getPageNames(docId))
     setPageNumberSettings(getPageNumberSettings(docId))
-    if (activePageId === pageId) handleSwitchPage(next[Math.max(0, pageIds.indexOf(pageId) - 1)])
+    if (activePageIdRef.current === pageId) {
+      const index = Math.max(0, Math.min(pageIds.indexOf(pageId) - 1, next.length - 1))
+      handleSwitchPage(next[index])
+    }
     pageViewRef.current.delete(pageId)
   }
 
@@ -929,29 +981,44 @@ export default function DocumentEditorPage() {
   }
 
   function handleReorderPages(next: string[]) {
-    reorderPages(docId, next)
-    setPageIds(next)
+    updateManifestInEditor(async () => {
+      await reorderPages(docId, next)
+      setPageIds(getPageIds(docId))
+    })
   }
 
   function handleRenamePage(pageId: string, name: string) {
-    renamePage(docId, pageId, name)
-    setPageNames((current) => {
-      const next = { ...current }
-      const trimmedName = name.trim()
-      if (trimmedName) next[pageId] = trimmedName
-      else delete next[pageId]
-      return next
+    updateManifestInEditor(async () => {
+      await renamePage(docId, pageId, name)
+      setPageNames(getPageNames(docId))
     })
   }
 
   function handlePageNumberSettingsChange(settings: PageNumberSettings) {
-    setPageNumberSettings(settings)
-    persistPageNumberSettings(docId, settings)
+    updateManifestInEditor(async () => {
+      await persistPageNumberSettings(docId, settings)
+      setPageNumberSettings(getPageNumberSettings(docId))
+    })
   }
 
   function handleRename(name: string) {
+    const request = ++renameRequest.current
     setDocName(name)
-    renameDocument(docId, name || 'Untitled')
+    updateManifestInEditor(async () => {
+      try {
+        await renameDocument(docId, name || 'Untitled')
+      } catch (error) {
+        if (request !== renameRequest.current) return
+        let savedName = docName
+        try {
+          savedName = getDocumentMeta(docId)?.name ?? savedName
+        } catch {
+          // Keep the last displayed title when browser storage is unreadable.
+        }
+        setDocName(savedName)
+        throw error
+      }
+    })
   }
 
   // Selecting anything other than the block currently being text-edited

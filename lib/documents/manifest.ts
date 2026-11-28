@@ -1,4 +1,10 @@
-const STORAGE_KEY = 'scripture:documents'
+export const DOCUMENT_MANIFEST_KEY = 'scripture:documents'
+
+interface Manifest {
+  version: 1
+  documents: DocumentMeta[]
+  pendingPageDeletions: string[]
+}
 
 export type PageNumberVerticalPosition = 'top' | 'bottom'
 export type PageNumberHorizontalPosition = 'left' | 'center' | 'right'
@@ -82,39 +88,67 @@ export interface DocumentMeta {
  * content lives in IndexedDB via Yjs (see lib/yjs/doc-store.ts), one Y.Doc
  * per page id; this is just the manifest.
  */
-function readAll(): DocumentMeta[] {
-  if (typeof window === 'undefined') return []
+function readManifest(): Manifest {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
+    const raw = localStorage.getItem(DOCUMENT_MANIFEST_KEY)
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw)
+    const state = Array.isArray(parsed)
+      ? { version: 1, documents: parsed, pendingPageDeletions: [] }
+      : parsed as Partial<Manifest> | null
+    if (
+      state?.version !== 1 ||
+      !Array.isArray(state.documents) ||
+      !state.documents.every((doc) => doc && typeof doc.id === 'string' &&
+        (doc.pageIds === undefined || (Array.isArray(doc.pageIds) && doc.pageIds.every((id: unknown) => typeof id === 'string')))
+      ) ||
+      !Array.isArray(state.pendingPageDeletions) ||
+      !state.pendingPageDeletions.every((id) => typeof id === 'string')
+    ) {
+      throw new Error('Unrecognized manifest format')
+    }
+    return state as Manifest
+  } catch (cause) {
+    throw new Error('Could not read your document list from browser storage.', { cause })
   }
 }
 
-function writeAll(docs: DocumentMeta[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(docs))
-  } catch {
-    // Best-effort -- e.g. storage quota exceeded or disabled (private browsing).
+async function updateManifest<T>(update: (manifest: Manifest) => T): Promise<T> {
+  function commit(): T {
+    const manifest = readManifest()
+    const result = update(manifest)
+    try {
+      localStorage.setItem(DOCUMENT_MANIFEST_KEY, JSON.stringify(manifest))
+    } catch (cause) {
+      throw new Error('Could not save document changes to browser storage.', { cause })
+    }
+    return result
   }
+
+  // localStorage replaces a single value atomically. The lock also serializes
+  // the read and edit that precede that write across tabs of the current app.
+  return globalThis.navigator?.locks
+    ? navigator.locks.request(DOCUMENT_MANIFEST_KEY, async () => commit())
+    : commit()
 }
 
 export function listDocuments(): DocumentMeta[] {
-  return readAll().sort((a, b) => b.updatedAt - a.updatedAt)
+  if (typeof window === 'undefined') return []
+  return readManifest().documents.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export function getDocumentMeta(id: string): DocumentMeta | null {
-  return readAll().find((d) => d.id === id) ?? null
+  if (typeof window === 'undefined') return null
+  return readManifest().documents.find((doc) => doc.id === id) ?? null
 }
 
-/** Always non-empty -- defaults a missing/empty pageIds (documents saved
- * before multi-page existed) to a single page reusing the document's own id. */
+function pageIdsOf(doc: DocumentMeta): string[] {
+  return doc.pageIds?.length ? doc.pageIds : [doc.id]
+}
+
+/** Documents saved before multi-page support reuse their ID as the page ID. */
 export function getPageIds(id: string): string[] {
-  const meta = getDocumentMeta(id)
-  return meta?.pageIds && meta.pageIds.length > 0 ? meta.pageIds : [id]
+  const doc = getDocumentMeta(id)
+  return doc ? pageIdsOf(doc) : [id]
 }
 
 export function getPageNames(id: string): Record<string, string> {
@@ -123,7 +157,10 @@ export function getPageNames(id: string): Record<string, string> {
 }
 
 export function getPageNumberSettings(id: string): PageNumberSettings {
-  const settings = getDocumentMeta(id)?.pageNumberSettings
+  return normalizePageNumberSettings(getDocumentMeta(id)?.pageNumberSettings)
+}
+
+export function normalizePageNumberSettings(settings?: PageNumberSettings): PageNumberSettings {
   const typography = settings?.typography
   return {
     enabled: settings?.enabled === true,
@@ -168,144 +205,155 @@ export function getPageNumberSettings(id: string): PageNumberSettings {
   }
 }
 
-export function createDocument(name = 'Untitled'): DocumentMeta {
-  const now = Date.now()
-  const id = crypto.randomUUID()
-  const doc: DocumentMeta = { id, name, createdAt: now, updatedAt: now, pageIds: [id] }
-  const docs = readAll()
-  docs.push(doc)
-  writeAll(docs)
+function requireDocument(documents: DocumentMeta[], id: string): DocumentMeta {
+  const doc = documents.find((item) => item.id === id)
+  if (!doc) throw new Error('Document not found.')
   return doc
 }
 
-export function renameDocument(id: string, name: string) {
-  const docs = readAll()
-  const doc = docs.find((d) => d.id === id)
-  if (!doc) return
-  doc.name = name
-  writeAll(docs)
+export function createDocument(name = 'Untitled'): Promise<DocumentMeta> {
+  return updateManifest(({ documents }) => {
+    const now = Date.now()
+    const id = crypto.randomUUID()
+    const doc: DocumentMeta = { id, name, createdAt: now, updatedAt: now, pageIds: [id] }
+    documents.push(doc)
+    return doc
+  })
 }
 
-export function togglePin(id: string) {
-  const docs = readAll()
-  const doc = docs.find((d) => d.id === id)
-  if (!doc) return
-  doc.pinned = !doc.pinned
-  writeAll(docs)
+export function renameDocument(id: string, name: string): Promise<void> {
+  return updateManifest(({ documents }) => {
+    requireDocument(documents, id).name = name
+  })
 }
 
-export function touchDocument(id: string) {
-  const docs = readAll()
-  const doc = docs.find((d) => d.id === id)
-  if (!doc) return
-  doc.updatedAt = Date.now()
-  writeAll(docs)
+export function togglePin(id: string): Promise<void> {
+  return updateManifest(({ documents }) => {
+    const doc = requireDocument(documents, id)
+    doc.pinned = !doc.pinned
+  })
 }
 
-export function deleteDocumentMeta(id: string) {
-  writeAll(readAll().filter((d) => d.id !== id))
+export function touchDocument(id: string): Promise<void> {
+  return updateManifest(({ documents }) => {
+    const doc = documents.find((item) => item.id === id)
+    if (doc) doc.updatedAt = Date.now()
+  })
 }
 
-/** Appends a brand-new page (a fresh Yjs doc id, seeded lazily the same way
- * a new single-page document already is, the first time useLayoutTree runs
- * for it) and returns its id. */
-export function addPage(docId: string): string {
-  const docs = readAll()
-  const doc = docs.find((d) => d.id === docId)
-  if (!doc) throw new Error(`Document ${docId} not found`)
-  const pageId = crypto.randomUUID()
-  doc.pageIds = [...(doc.pageIds && doc.pageIds.length > 0 ? doc.pageIds : [docId]), pageId]
-  doc.updatedAt = Date.now()
-  writeAll(docs)
-  return pageId
+function queuePageDeletions(manifest: Manifest, pageIds: string[]): void {
+  manifest.pendingPageDeletions = [...new Set([...manifest.pendingPageDeletions, ...pageIds])]
 }
 
-/** Inserts a fully-copied page directly after its source. Content cloning is
- * completed before this is called, so the manifest never exposes a partial
- * duplicate if copying an image or the Yjs document fails. */
-export function insertDuplicatedPage(docId: string, sourcePageId: string, duplicatePageId: string) {
-  const docs = readAll()
-  const doc = docs.find((item) => item.id === docId)
-  if (!doc) throw new Error(`Document ${docId} not found`)
-  const pageIds = doc.pageIds && doc.pageIds.length > 0 ? doc.pageIds : [docId]
-  const sourceIndex = pageIds.indexOf(sourcePageId)
-  if (sourceIndex < 0) throw new Error('Page not found.')
+export function deleteDocumentMeta(id: string): Promise<void> {
+  return updateManifest((manifest) => {
+    const doc = requireDocument(manifest.documents, id)
+    manifest.documents = manifest.documents.filter((item) => item.id !== id)
+    queuePageDeletions(manifest, pageIdsOf(doc))
+  })
+}
 
-  const nextPageIds = [...pageIds]
-  nextPageIds.splice(sourceIndex + 1, 0, duplicatePageId)
-  doc.pageIds = nextPageIds
+export function pendingPageDeletions(): string[] {
+  return readManifest().pendingPageDeletions
+}
 
-  const sourceName = doc.pageNames?.[sourcePageId]
-  if (sourceName) {
-    doc.pageNames = { ...(doc.pageNames ?? {}), [duplicatePageId]: `${sourceName} copy` }
-  }
-  if (doc.pageNumberSettings?.hiddenPageIds?.includes(sourcePageId)) {
-    doc.pageNumberSettings = {
-      ...doc.pageNumberSettings,
-      hiddenPageIds: [...doc.pageNumberSettings.hiddenPageIds, duplicatePageId],
+export function completePageDeletion(pageId: string): Promise<void> {
+  return updateManifest((manifest) => {
+    manifest.pendingPageDeletions = manifest.pendingPageDeletions.filter((id) => id !== pageId)
+  })
+}
+
+export function addPage(docId: string): Promise<string> {
+  return updateManifest(({ documents }) => {
+    const doc = requireDocument(documents, docId)
+    const pageId = crypto.randomUUID()
+    doc.pageIds = [...pageIdsOf(doc), pageId]
+    doc.updatedAt = Date.now()
+    return pageId
+  })
+}
+
+/** Publish a duplicate only after its content and image copies are ready. */
+export function insertDuplicatedPage(docId: string, sourcePageId: string, duplicatePageId: string): Promise<void> {
+  return updateManifest(({ documents }) => {
+    const doc = requireDocument(documents, docId)
+    const pageIds = pageIdsOf(doc)
+    const sourceIndex = pageIds.indexOf(sourcePageId)
+    if (sourceIndex < 0) throw new Error('Page not found.')
+
+    const nextPageIds = [...pageIds]
+    nextPageIds.splice(sourceIndex + 1, 0, duplicatePageId)
+    doc.pageIds = nextPageIds
+
+    const sourceName = doc.pageNames?.[sourcePageId]
+    if (sourceName) {
+      doc.pageNames = { ...(doc.pageNames ?? {}), [duplicatePageId]: `${sourceName} copy` }
     }
-  }
-  doc.updatedAt = Date.now()
-  writeAll(docs)
+    if (doc.pageNumberSettings?.hiddenPageIds?.includes(sourcePageId)) {
+      doc.pageNumberSettings = {
+        ...doc.pageNumberSettings,
+        hiddenPageIds: [...doc.pageNumberSettings.hiddenPageIds, duplicatePageId],
+      }
+    }
+    doc.updatedAt = Date.now()
+  })
 }
 
-/** No-ops if `pageId` is the only page left -- a document always has at
- * least one page. */
-export function removePage(docId: string, pageId: string) {
-  const docs = readAll()
-  const doc = docs.find((d) => d.id === docId)
-  if (!doc) return
-  const pageIds = doc.pageIds && doc.pageIds.length > 0 ? doc.pageIds : [docId]
-  if (pageIds.length <= 1) return
-  const removedIndex = pageIds.indexOf(pageId)
-  doc.pageIds = pageIds.filter((id) => id !== pageId)
-  if (doc.pageNames) {
-    const nextNames = { ...doc.pageNames }
-    delete nextNames[pageId]
+/** Commit the page removal and its cleanup record in one storage write. */
+export function removePage(docId: string, pageId: string): Promise<void> {
+  return updateManifest((manifest) => {
+    const doc = requireDocument(manifest.documents, docId)
+    const pageIds = pageIdsOf(doc)
+    const removedIndex = pageIds.indexOf(pageId)
+    if (removedIndex < 0) throw new Error('Page not found.')
+    const nextPageIds = pageIds.filter((id) => id !== pageId)
+    if (nextPageIds.length === 0) throw new Error('A document must keep at least one page.')
+
+    doc.pageIds = nextPageIds
+    if (doc.pageNames) delete doc.pageNames[pageId]
+    if (doc.pageNumberSettings) {
+      const settings = doc.pageNumberSettings
+      settings.hiddenPageIds = (settings.hiddenPageIds ?? []).filter((id) => id !== pageId)
+      if (settings.startPageId === pageId) {
+        settings.startPageId = nextPageIds[Math.min(removedIndex, nextPageIds.length - 1)]
+      }
+    }
+    doc.updatedAt = Date.now()
+    queuePageDeletions(manifest, [pageId])
+  })
+}
+
+export function renamePage(docId: string, pageId: string, name: string): Promise<void> {
+  return updateManifest(({ documents }) => {
+    const doc = requireDocument(documents, docId)
+    if (!pageIdsOf(doc).includes(pageId)) throw new Error('Page not found.')
+    const nextNames = { ...(doc.pageNames ?? {}) }
+    const trimmedName = name.trim()
+    if (trimmedName) nextNames[pageId] = trimmedName
+    else delete nextNames[pageId]
     doc.pageNames = nextNames
-  }
-  if (doc.pageNumberSettings) {
-    const nextSettings = {
-      ...doc.pageNumberSettings,
-      hiddenPageIds: (doc.pageNumberSettings.hiddenPageIds ?? []).filter((id) => id !== pageId),
+    doc.updatedAt = Date.now()
+  })
+}
+
+export function setPageNumberSettings(docId: string, settings: PageNumberSettings): Promise<void> {
+  return updateManifest(({ documents }) => {
+    const doc = requireDocument(documents, docId)
+    doc.pageNumberSettings = { ...settings }
+    doc.updatedAt = Date.now()
+  })
+}
+
+export function reorderPages(docId: string, pageIds: string[]): Promise<void> {
+  return updateManifest(({ documents }) => {
+    const doc = requireDocument(documents, docId)
+    const current = pageIdsOf(doc)
+    const requested = new Set(pageIds)
+    // A tab with stale page IDs must never bring a queued deletion back.
+    if (requested.size !== current.length || pageIds.length !== current.length || current.some((id) => !requested.has(id))) {
+      throw new Error('The page list changed. Reload the document before reordering.')
     }
-    if (nextSettings.startPageId === pageId) {
-      nextSettings.startPageId = doc.pageIds[Math.min(Math.max(removedIndex, 0), doc.pageIds.length - 1)] ?? null
-    }
-    doc.pageNumberSettings = nextSettings
-  }
-  doc.updatedAt = Date.now()
-  writeAll(docs)
-}
-
-export function renamePage(docId: string, pageId: string, name: string) {
-  const docs = readAll()
-  const doc = docs.find((d) => d.id === docId)
-  const pageIds = doc?.pageIds && doc.pageIds.length > 0 ? doc.pageIds : [docId]
-  if (!doc || !pageIds.includes(pageId)) return
-  const nextNames = { ...(doc.pageNames ?? {}) }
-  const trimmedName = name.trim()
-  if (trimmedName) nextNames[pageId] = trimmedName
-  else delete nextNames[pageId]
-  doc.pageNames = nextNames
-  doc.updatedAt = Date.now()
-  writeAll(docs)
-}
-
-export function setPageNumberSettings(docId: string, settings: PageNumberSettings) {
-  const docs = readAll()
-  const doc = docs.find((item) => item.id === docId)
-  if (!doc) return
-  doc.pageNumberSettings = { ...settings }
-  doc.updatedAt = Date.now()
-  writeAll(docs)
-}
-
-export function reorderPages(docId: string, pageIds: string[]) {
-  const docs = readAll()
-  const doc = docs.find((d) => d.id === docId)
-  if (!doc) return
-  doc.pageIds = pageIds
-  doc.updatedAt = Date.now()
-  writeAll(docs)
+    doc.pageIds = [...pageIds]
+    doc.updatedAt = Date.now()
+  })
 }

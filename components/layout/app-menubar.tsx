@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 interface AppMenubarProps {
   docName: string
   onRename: (name: string) => void
-  saveState: 'saving' | 'saved'
+  saveState: 'saving' | 'saved' | 'error'
   /** Right-aligned slot for route-specific controls (e.g. search/replace). */
   children?: ReactNode
 }
@@ -54,6 +54,8 @@ export function AppMenubar({
                 <LoaderCircle className="scripture-save-status-spinner" />
                 Saving…
               </>
+            ) : saveState === 'error' ? (
+              <span className="scripture-error-text">Save status unavailable</span>
             ) : (
               <>
                 <Check />

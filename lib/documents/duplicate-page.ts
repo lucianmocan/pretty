@@ -25,7 +25,7 @@ export async function duplicatePage(docId: string, sourcePageId: string): Promis
     await duplicate.synced
     Y.applyUpdate(duplicate.doc, Y.encodeStateAsUpdate(source.doc), LAYOUT_MUTATION_ORIGIN)
 
-    return await withCopiedImageSources([sourceTree], (copies) => {
+    return await withCopiedImageSources([sourceTree], async (copies) => {
       for (const { id, src } of collectByKind(sourceTree, 'image')) {
         const copiedSrc = src && copies.get(src)
         updateImageProps(duplicate.doc, id, {
@@ -34,7 +34,7 @@ export async function duplicatePage(docId: string, sourcePageId: string): Promis
         })
       }
       clearRetainedPageImages(duplicate.doc)
-      insertDuplicatedPage(docId, sourcePageId, duplicatePageId)
+      await insertDuplicatedPage(docId, sourcePageId, duplicatePageId)
       return duplicatePageId
     })
   } catch (cause) {

@@ -632,6 +632,11 @@ export function LayersPanel({
     }
   }
 
+  function requestPageDelete(pageId: string) {
+    setError(null)
+    setPendingDelete(pageId)
+  }
+
   function beginPageRename(pageId: string) {
     setPageNameDraft(pageNames[pageId] ?? '')
     setRenamingPageId(pageId)
@@ -832,7 +837,7 @@ export function LayersPanel({
                 canDelete={pageIds.length > 1}
                 onRename={() => beginPageRename(pageId)}
                 onDuplicate={() => void onDuplicatePage(pageId)}
-                onDelete={() => setPendingDelete(pageId)}
+                onDelete={() => requestPageDelete(pageId)}
               >
                 <li
                   data-page-id={pageId}
@@ -888,7 +893,7 @@ export function LayersPanel({
                         canDelete={pageIds.length > 1}
                         onRename={() => beginPageRename(pageId)}
                         onDuplicate={() => void onDuplicatePage(pageId)}
-                        onDelete={() => setPendingDelete(pageId)}
+                        onDelete={() => requestPageDelete(pageId)}
                       />
                     </span>
                   </div>
@@ -907,7 +912,7 @@ export function LayersPanel({
                 canDelete={pageIds.length > 1}
                 onRename={() => beginPageRename(pageId)}
                 onDuplicate={() => void onDuplicatePage(pageId)}
-                onDelete={() => setPendingDelete(pageId)}
+                onDelete={() => requestPageDelete(pageId)}
               >
                 <li
                   data-page-id={pageId}
@@ -947,7 +952,7 @@ export function LayersPanel({
                     canDelete={pageIds.length > 1}
                     onRename={() => beginPageRename(pageId)}
                     onDuplicate={() => void onDuplicatePage(pageId)}
-                    onDelete={() => setPendingDelete(pageId)}
+                    onDelete={() => requestPageDelete(pageId)}
                   />
                 </li>
               </PageContextMenu>
@@ -956,7 +961,6 @@ export function LayersPanel({
           </ol>
         )}
         </div>
-        {error && <p className="scripture-panel-error" role="alert">{error}</p>}
       </section>
 
       <div
@@ -1022,6 +1026,7 @@ export function LayersPanel({
               Its blocks, local history, saved export data, and uploaded images will be removed.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {error && <p className="scripture-error-text" role="alert">{error}</p>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={deleting} onClick={(event) => {

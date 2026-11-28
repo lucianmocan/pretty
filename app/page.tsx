@@ -21,6 +21,7 @@ export default function PrettyHomePage() {
   const router = useRouter()
   const theme = useAppTheme()
   const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
   const [systemDark, setSystemDark] = useState(false)
 
   useEffect(() => {
@@ -33,11 +34,17 @@ export default function PrettyHomePage() {
 
   const isDark = theme === 'dark' || (theme === 'system' && systemDark)
 
-  function handleNewProject() {
+  async function handleNewProject() {
     if (creating) return
     setCreating(true)
-    const document = createDocument()
-    router.push(`/doc/${document.id}?new=1`)
+    setCreateError(null)
+    try {
+      const document = await createDocument()
+      router.push(`/doc/${document.id}?new=1`)
+    } catch (error) {
+      setCreating(false)
+      setCreateError(error instanceof Error ? error.message : 'Could not create a project.')
+    }
   }
 
   return (
@@ -77,6 +84,7 @@ export default function PrettyHomePage() {
                 </Link>
               </Button>
             </div>
+            {createError && <p className="scripture-error-text" role="alert">{createError}</p>}
             <div className="scripture-hero-privacy">
               <strong>Completely free. Open source.</strong>
               <span className="scripture-hero-local-note">
