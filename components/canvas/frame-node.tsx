@@ -30,7 +30,6 @@ import {
   updateCallout,
   removeCallout,
   updateCodeProps,
-  updateImageProps,
   type GutterClickMode,
   type LayerPositionUpdate,
 } from '@/lib/yjs/layout-store'
@@ -44,7 +43,6 @@ import { ResizeHandles } from './resize-handles'
 import { Callout } from './callout'
 import { ImageBlock } from './image-block'
 import { subscribeGroupDrag, getGroupDragOffset, setGroupDragOffsets } from './group-drag-store'
-import { baseFileName } from '@/lib/images/client'
 import type { PositionPatch, ResizeAxis, SizePatch } from '@/lib/layout/resize-geometry'
 import type { PageNumberSettings } from '@/lib/documents/manifest'
 import { CanvasPageNumber } from '@/components/canvas/canvas-page-number'
@@ -90,6 +88,7 @@ interface FrameNodeProps {
   onSetEditing: (id: string | null) => void
   parentId?: string | null
   onAddBlockToFrame: (frameId: string, kind: 'code' | 'text' | 'image') => void
+  onUploadImage: (pageId: string, nodeId: string, file: File) => Promise<void>
   // A PDF was picked/dropped for an image node -- opens the page-picker
   // dialog instead of uploading directly (see PdfPagePickerDialog).
   onRequestPdfPicker: (frameId: string, nodeId: string, file: File) => void
@@ -563,6 +562,7 @@ export function FrameNode({
   onSetEditing,
   parentId = null,
   onAddBlockToFrame,
+  onUploadImage,
   onRequestPdfPicker,
   onDropFiles,
   pageNumber,
@@ -1318,6 +1318,7 @@ export function FrameNode({
               onSetEditing={onSetEditing}
               parentId={node.id}
               onAddBlockToFrame={onAddBlockToFrame}
+              onUploadImage={onUploadImage}
               onRequestPdfPicker={onRequestPdfPicker}
               onDropFiles={onDropFiles}
               imageEffectPreview={imageEffectPreview}
@@ -1454,20 +1455,7 @@ export function FrameNode({
             flipVertical={previewedImageEffects?.flipVertical ?? node.flipVertical ?? false}
             tintColor={node.tintColor ?? null}
             tintMode={node.tintMode ?? 'duotone'}
-            onUploaded={(url, fileName) => {
-              const name = baseFileName(fileName)
-              updateImageProps(getYDoc(docId).doc, node.id, {
-                src: url,
-                alt: name,
-                ...(!node.label?.trim() && { label: name }),
-                cropX: 0,
-                cropY: 0,
-                cropWidth: 1,
-                cropHeight: 1,
-                intrinsicWidth: 0,
-                intrinsicHeight: 0,
-              })
-            }}
+            onUploadImage={(file) => onUploadImage(docId, node.id, file)}
             onPdfSelected={(file) => onRequestPdfPicker(parentId ?? ROOT_ID, node.id, file)}
           />
         ) : (

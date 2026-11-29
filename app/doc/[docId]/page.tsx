@@ -23,6 +23,7 @@ import { getYDoc, getUndoManager, blockFragmentName } from '@/lib/yjs/doc-store'
 import { setStaticBlockPlainText } from '@/lib/tiptap/static-block-document'
 import { deleteSelection } from '@/lib/editor/delete-selection'
 import { duplicateLayers } from '@/lib/editor/duplicate-layers'
+import { importImage, type ImageImportDestination } from '@/lib/editor/import-image'
 import { pasteLayers } from '@/lib/editor/paste-layers'
 import { BrowserExportSurfaces } from '@/components/export/browser-export-surfaces'
 import { createBrowserExport, waitForExportSurfaces } from '@/lib/browser-export'
@@ -32,7 +33,6 @@ import {
   moveNodeToEdge,
   copyNodesToClipboard,
   hasClipboardContent,
-  removeNode,
   moveNodeBeforeSibling,
   updateNodeGeometry,
   updateNodePositions,
@@ -74,7 +74,7 @@ import { deletePage, retryPendingPageDeletions } from '@/lib/documents/delete-se
 import { duplicatePage } from '@/lib/documents/duplicate-page'
 import { resolvePageNumber } from '@/lib/documents/page-numbers'
 import { findNode, findParent } from '@/lib/layout/tree-utils'
-import { uploadImageFile, isPdfFile, baseFileName } from '@/lib/images/client'
+import { isPdfFile } from '@/lib/images/client'
 import { PdfPagePickerDialog, type PdfPickerRequest } from '@/components/canvas/pdf-page-picker-dialog'
 import { CachedPreviewImage } from '@/components/export/cached-preview-image'
 import { TEMPLATES, type Template } from '@/lib/templates'
@@ -1212,31 +1212,38 @@ export default function DocumentEditorPage() {
     setPdfPicker({ files: [file], pageId: activePageId, frameId, nodeId })
   }
 
+  async function importImageOnPage(pageId: string, file: File, destination: ImageImportDestination) {
+    const canCommit = () => !deletingPageIdsRef.current.has(pageId) &&
+      getDocumentMeta(docId)?.pageIds.includes(pageId) === true
+    if (!canCommit()) throw new Error('The destination page is no longer available.')
+    const { doc } = getYDoc(pageId)
+    return importImage(doc, getUndoManager(pageId), file, destination, { canCommit })
+  }
+
   // Files dropped directly onto the canvas (not from the image block's own
-  // file input) -- each image uploads immediately into a fresh image block;
+  // file input) -- a fresh image block is added once its file is stored;
   // every PDF in the drop opens the page picker together (its tab strip lets
   // the user switch between them), not just the first one. A PDF does not
   // create a block until the user confirms at least one page, so cancel/
   // failure leaves the document and undo history untouched.
   async function handleDropFiles(frameId: string, files: File[]) {
     if (!activePageId) return
-    const doc = getYDoc(activePageId).doc
+    const pageId = activePageId
     const pdfFiles = files.filter(isPdfFile)
     const imageFiles = files.filter((file) => !isPdfFile(file) && file.type.startsWith('image/'))
 
+    if (imageFiles.length > 0) setOperationError(null)
     for (const file of imageFiles) {
-      const id = addBlock(doc, frameId, 'image')
       try {
-        const name = baseFileName(file.name)
-        updateImageProps(doc, id, { src: await uploadImageFile(file), alt: name, label: name })
+        await importImageOnPage(pageId, file, { id: frameId, kind: 'frame' })
       } catch (err) {
         console.error('Failed to upload dropped image', err)
-        removeNode(doc, id)
+        if (activePageIdRef.current === pageId) setOperationError(`Could not add ${file.name}.`)
       }
     }
 
     if (pdfFiles.length > 0) {
-      setPdfPicker({ files: pdfFiles, pageId: activePageId, frameId, nodeId: null })
+      setPdfPicker({ files: pdfFiles, pageId, frameId, nodeId: null })
     }
   }
 
@@ -1489,6 +1496,7 @@ export default function DocumentEditorPage() {
     onSetEditing: setEditingId,
     parentId: null,
     onAddBlockToFrame: handleAddBlockToFrame,
+    onUploadImage: (pageId: string, id: string, file: File) => importImageOnPage(pageId, file, { id, kind: 'image' }),
     onRequestPdfPicker: handleRequestPdfPicker,
     onDropFiles: handleDropFiles,
   } satisfies SharedFrameNodeProps

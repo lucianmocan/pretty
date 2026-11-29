@@ -399,43 +399,45 @@ function cascadeOffset(index: number): { x: number; y: number } {
   return { x: 24 + col * 16, y: 24 + row * 16 }
 }
 
+function appendChild(doc: Y.Doc, parent: Y.Map<unknown>, { map, id }: { map: Y.Map<unknown>; id: string }): string {
+  doc.transact(() => {
+    const children = parent.get('children') as Y.Array<Y.Map<unknown>>
+    if (parent.get('childLayout') === 'canvas') {
+      const { x, y } = cascadeOffset(children.length)
+      map.set('x', x)
+      map.set('y', y)
+    }
+    children.push([map])
+  }, LAYOUT_MUTATION_ORIGIN)
+  return id
+}
+
 export function addBlock(
   doc: Y.Doc,
   parentId: string,
   kind: 'code' | 'text' | 'image',
   language?: string
 ): string {
-  const root = ensureRootFrame(doc)
-  const parent = findNodeMap(root, parentId)
+  const parent = findNodeMap(ensureRootFrame(doc), parentId)
   if (!parent) throw new Error(`Frame ${parentId} not found`)
-  const { map: leaf, id } = createLeafMap(kind, language)
-  doc.transact(() => {
-    const children = parent.get('children') as Y.Array<Y.Map<unknown>>
-    if (parent.get('childLayout') === 'canvas') {
-      const { x, y } = cascadeOffset(children.length)
-      leaf.set('x', x)
-      leaf.set('y', y)
-    }
-    children.push([leaf])
-  }, LAYOUT_MUTATION_ORIGIN)
-  return id
+  return appendChild(doc, parent, createLeafMap(kind, language))
+}
+
+export function addImageBlock(doc: Y.Doc, parentId: string, src: string, name: string): string {
+  const parent = findNodeMap(getRootMap(doc), parentId)
+  if (!parent || parent.get('kind') !== 'frame') throw new Error('The destination frame is no longer available.')
+  const image = createLeafMap('image')
+  image.map.set('src', src)
+  image.map.set('alt', name)
+  image.map.set('label', name)
+  retainPageImages(doc, [src])
+  return appendChild(doc, parent, image)
 }
 
 export function addFrame(doc: Y.Doc, parentId: string): string {
-  const root = ensureRootFrame(doc)
-  const parent = findNodeMap(root, parentId)
+  const parent = findNodeMap(ensureRootFrame(doc), parentId)
   if (!parent) throw new Error(`Frame ${parentId} not found`)
-  const { map: frame, id } = createFrameMap()
-  doc.transact(() => {
-    const children = parent.get('children') as Y.Array<Y.Map<unknown>>
-    if (parent.get('childLayout') === 'canvas') {
-      const { x, y } = cascadeOffset(children.length)
-      frame.set('x', x)
-      frame.set('y', y)
-    }
-    children.push([frame])
-  }, LAYOUT_MUTATION_ORIGIN)
-  return id
+  return appendChild(doc, parent, createFrameMap())
 }
 
 export function removeNode(doc: Y.Doc, id: string) {
@@ -814,10 +816,11 @@ export function updateImageProps(
   doc: Y.Doc,
   id: string,
   patch: Partial<ImageBlockProps> & { label?: string }
-) {
+): boolean {
+  if (doc.isDestroyed) return false
   const root = ensureRootFrame(doc)
   const node = findNodeMap(root, id)
-  if (!node || node.get('kind') !== 'image') return
+  if (!node || node.get('kind') !== 'image') return false
   if ('src' in patch || 'retainedSources' in patch) {
     const image = node.toJSON() as LayoutNode
     retainPageImages(doc, [
@@ -832,6 +835,7 @@ export function updateImageProps(
       node.set(key, value)
     }
   }, LAYOUT_MUTATION_ORIGIN)
+  return true
 }
 
 export function updateNodeLabel(doc: Y.Doc, id: string, label: string | undefined) {

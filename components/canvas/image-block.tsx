@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { ImagePlus, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { uploadImageFile, isPdfFile } from '@/lib/images/client'
+import { isPdfFile } from '@/lib/images/client'
 import { useLocalImageSrc } from '@/lib/images/use-local-image-src'
 import type { ImageClipShape, ImageTintMode } from '@/lib/layout/types'
 import { ImageVisual } from '@/components/canvas/image-visual'
@@ -36,9 +36,9 @@ interface ImageBlockProps {
   flipVertical: boolean
   tintColor: string | null
   tintMode: ImageTintMode
-  onUploaded: (url: string, fileName: string) => void
+  onUploadImage: (file: File) => Promise<void>
   // A PDF needs page selection first (see PdfPagePickerDialog), so it never
-  // goes through handleFile/onUploaded directly -- this hands it up instead
+  // goes through onUploadImage directly -- this hands it up instead
   // of uploading it as-is.
   onPdfSelected: (file: File) => void
 }
@@ -74,7 +74,7 @@ export function ImageBlock({
   flipVertical,
   tintColor,
   tintMode,
-  onUploaded,
+  onUploadImage,
   onPdfSelected,
 }: ImageBlockProps) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -103,7 +103,7 @@ export function ImageBlock({
     setUploading(true)
     setError(null)
     try {
-      onUploaded(await uploadImageFile(file), file.name)
+      await onUploadImage(file)
     } catch (err) {
       console.error('Image upload failed', err)
       setError('Upload failed')
