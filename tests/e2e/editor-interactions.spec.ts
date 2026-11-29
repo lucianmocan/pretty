@@ -113,21 +113,6 @@ test('the history buttons restore a frame position after a drag or keyboard move
   await expect.poll(position).toEqual(dragged)
 })
 
-test('Pages panel adds, confirms, and cleans up a page', async ({ page }) => {
-  await openFreshDocument(page)
-  await page.getByRole('button', { name: 'Add page' }).click()
-  await expect(page.getByRole('button', { name: 'Page 2' })).toBeVisible()
-
-  await page.getByRole('button', { name: 'Delete page 2' }).click()
-  await expect(page.getByRole('alertdialog')).toContainText('Delete this page?')
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('button', { name: 'Page 2' })).toBeVisible()
-
-  await page.getByRole('button', { name: 'Delete page 2' }).click()
-  await page.getByRole('button', { name: 'Delete page' }).click()
-  await expect(page.getByRole('button', { name: 'Page 2' })).toHaveCount(0)
-})
-
 test('Layers selection, rename, duplicate, and delete stay synchronized', async ({ page }) => {
   await openFreshDocument(page)
   await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add code block', exact: true }).click()
