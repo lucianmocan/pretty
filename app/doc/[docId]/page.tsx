@@ -22,6 +22,7 @@ import { preloadLayoutTree, useLayoutTree } from '@/lib/use-layout-tree'
 import { getYDoc, getUndoManager, blockFragmentName } from '@/lib/yjs/doc-store'
 import { setStaticBlockPlainText } from '@/lib/tiptap/static-block-document'
 import { deleteSelection } from '@/lib/editor/delete-selection'
+import { duplicateLayers } from '@/lib/editor/duplicate-layers'
 import { pasteLayers } from '@/lib/editor/paste-layers'
 import { BrowserExportSurfaces } from '@/components/export/browser-export-surfaces'
 import { createBrowserExport, waitForExportSurfaces } from '@/lib/browser-export'
@@ -29,7 +30,6 @@ import { getExportPreferences } from '@/lib/app-preferences'
 import {
   moveNode,
   moveNodeToEdge,
-  duplicateNode,
   copyNodesToClipboard,
   hasClipboardContent,
   removeNode,
@@ -761,11 +761,7 @@ export default function DocumentEditorPage() {
       if (command && e.key.toLowerCase() === 'd') {
         if (!activePageId) return
         e.preventDefault()
-        const next = selectedIds
-          .filter((id) => id !== ROOT_ID)
-          .map((id) => duplicateNode(getYDoc(activePageId).doc, id))
-          .filter((id): id is string => Boolean(id))
-        if (next.length > 0) handleSelectionChange(next)
+        handleDuplicate(selectedIds)
         return
       }
       if (command && ['c', 'x'].includes(e.key.toLowerCase())) {
@@ -1048,12 +1044,10 @@ export default function DocumentEditorPage() {
     moveNodeToEdge(getYDoc(activePageId).doc, id, edge)
   }
 
-  function handleDuplicate(id: string) {
-    if (!activePageId) return
-    const duplicateId = duplicateNode(getYDoc(activePageId).doc, id)
-    if (!duplicateId) return
-    setSelectedIds([duplicateId])
-    setEditingId(null)
+  function handleDuplicate(ids: readonly string[]) {
+    if (!undoManager || !activePageId || deletingPageIdsRef.current.has(activePageId)) return
+    const copies = duplicateLayers(undoManager.doc, undoManager, ids)
+    if (copies.length > 0) handleSelectionChange(copies)
   }
 
   async function handleCopySelection(ids: string[], cut: boolean) {
@@ -1483,7 +1477,7 @@ export default function DocumentEditorPage() {
     onSelectionChange: handleSelectionChange,
     onMove: handleMove,
     onMoveToEdge: handleMoveToEdge,
-    onDuplicate: handleDuplicate,
+    onDuplicate: (id: string) => handleDuplicate([id]),
     onRemove: handleRemove,
     onReorder: handleReorder,
     onResizeNode: handleResizeNode,

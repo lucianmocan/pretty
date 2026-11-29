@@ -130,7 +130,11 @@ test('Pages panel adds, confirms, and cleans up a page', async ({ page }) => {
 
 test('Layers selection, rename, duplicate, and delete stay synchronized', async ({ page }) => {
   await openFreshDocument(page)
-  await page.getByRole('button', { name: 'Add code block' }).click()
+  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add code block', exact: true }).click()
+  const codeBlocks = page.locator('.scripture-cached-canvas-page:not([hidden]) .scripture-code-editor')
+  const code = 'const sample = 42'
+  await expect(codeBlocks).toBeFocused()
+  await page.keyboard.insertText(code)
   await page.keyboard.press('Escape')
 
   const layerItems = page.getByRole('treeitem')
@@ -141,11 +145,14 @@ test('Layers selection, rename, duplicate, and delete stay synchronized', async 
   await nameInput.fill('Hero snippet')
   await nameInput.press('Enter')
   await expect(layerItems.nth(1)).toContainText('Hero snippet')
+  await expect(codeBlocks).not.toBeFocused()
 
-  await page.keyboard.press('Control+d')
+  await page.keyboard.press('ControlOrMeta+d')
   await expect(layerItems).toHaveCount(3)
+  await expect(codeBlocks).toHaveText([code, code])
   await page.keyboard.press('Delete')
   await expect(layerItems).toHaveCount(2)
+  await expect(codeBlocks).toHaveText([code])
 })
 
 test('zoom controls and keyboard zoom shortcuts update the canvas scale', async ({ page }) => {

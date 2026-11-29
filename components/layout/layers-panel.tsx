@@ -373,7 +373,11 @@ function LayerRow({
             defaultValue={node.label ?? label}
             onBlur={(event) => commit(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur()
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                event.stopPropagation()
+                event.currentTarget.blur()
+              }
               if (event.key === 'Escape') setEditing(false)
             }}
           />

@@ -492,41 +492,43 @@ export function moveNodeToEdge(doc: Y.Doc, id: string, edge: 'front' | 'back') {
   }, LAYOUT_MUTATION_ORIGIN)
 }
 
-/**
- * Deep-duplicates one layout node immediately after its source. Code/text
- * editor bodies live in separate top-level Y.XmlFragments, so those are
- * cloned alongside the recursively re-keyed layout tree in the same
- * transaction. Canvas duplicates receive a small paste-style offset.
- */
-export function duplicateNode(doc: Y.Doc, id: string): string | null {
-  if (id === ROOT_ID) return null
-  const root = ensureRootFrame(doc)
-  const info = findParentInfo(root, id)
-  if (!info) return null
+/** Inserts each copied subtree just after its source in one undo step. */
+export function duplicateNodes(doc: Y.Doc, undoManager: Y.UndoManager, ids: readonly string[]): string[] {
+  const root = getRootMap(doc)
+  const prepared = ids.flatMap((id) => {
+    const info = findParentInfo(root, id)
+    if (!info) return []
 
-  const source = info.children.get(info.index).toJSON() as LayoutNode
-  const isCanvas = info.parent.get('childLayout') === 'canvas'
-  const plan = planNodeDuplicate(source, {
-    offset: isCanvas ? { x: 24, y: 24 } : undefined,
-    resetPosition: !isCanvas,
+    const source = info.children.get(info.index).toJSON() as LayoutNode
+    const isCanvas = info.parent.get('childLayout') === 'canvas'
+    const plan = planNodeDuplicate(source, {
+      offset: isCanvas ? { x: 24, y: 24 } : undefined,
+      resetPosition: !isCanvas,
+    })
+    const content = plan.contentPairs.map(({ sourceId, duplicateId }) => {
+      const sourceFragment = doc.getXmlFragment(blockFragmentName(sourceId))
+      // Tiptap collaboration fragments contain only XmlElement/XmlText.
+      const children = sourceFragment.toArray().map((item) => item.clone()) as Array<Y.XmlElement | Y.XmlText>
+      return { duplicateId, children }
+    })
+    return [{ info, plan, content, node: buildYNode(plan.node) }]
+  })
+  if (prepared.length === 0) return []
+
+  retainPageImages(doc, collectLocalImageSources(prepared.map(({ plan }) => plan.node)))
+  // Insert right to left within each parent so earlier source indexes stay valid.
+  const insertionOrder = [...prepared].sort((a, b) => b.info.index - a.info.index)
+  transactInUndoStep(doc, undoManager, () => {
+    for (const { info, content, node } of insertionOrder) {
+      for (const { duplicateId, children } of content) {
+        if (children.length === 0) continue
+        doc.getXmlFragment(blockFragmentName(duplicateId)).insert(0, children)
+      }
+      info.children.insert(info.index + 1, [node])
+    }
   })
 
-  doc.transact(() => {
-    for (const { sourceId, duplicateId } of plan.contentPairs) {
-      const sourceFragment = doc.getXmlFragment(blockFragmentName(sourceId))
-      const duplicateFragment = doc.getXmlFragment(blockFragmentName(duplicateId))
-      // Tiptap collaboration fragments contain only XmlElement/XmlText.
-      // Avoid runtime instanceof checks here: two bundled Yjs entrypoints
-      // can make an otherwise-valid shared type fail constructor identity.
-      const clonedContent = sourceFragment.toArray().map((item) => item.clone()) as Array<
-        Y.XmlElement | Y.XmlText
-      >
-      duplicateFragment.insert(0, clonedContent)
-    }
-    info.children.insert(info.index + 1, [buildYNode(plan.node)])
-  }, LAYOUT_MUTATION_ORIGIN)
-
-  return plan.node.id
+  return prepared.map(({ plan }) => plan.node.id)
 }
 
 // In-app clipboard for Cmd/Ctrl+C/X/V on canvas nodes -- deliberately not the
