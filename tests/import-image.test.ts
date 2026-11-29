@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
-import { importImage } from '../lib/editor/import-image.ts'
+import { importImage, importImages } from '../lib/editor/import-image.ts'
 import { findNode } from '../lib/layout/tree-utils.ts'
 import type { LayoutNode } from '../lib/layout/types.ts'
 import { LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
 import { pageImageSources, removeNode, ROOT_ID, seedRootFrame, toPlainTree, updateNodeLabel } from '../lib/yjs/layout-store.ts'
 
 const file = new File(['pixels'], 'Photo.png', { type: 'image/png' })
+const renderedPages = [
+  { blob: new Blob(['first page']), name: 'Report (1)' },
+  { blob: new Blob(['second page']), name: 'Report (2)' },
+]
 
 function createPage(t: TestContext, children: LayoutNode[]) {
   const doc = new Y.Doc()
@@ -23,10 +27,13 @@ function createPage(t: TestContext, children: LayoutNode[]) {
 
 function imageStorage() {
   const blobs = new Map<string, Blob>()
+  let writes = 0
   const storage = {
     async storeImage(blob: Blob) {
-      blobs.set('local:upload', blob)
-      return 'local:upload'
+      writes += 1
+      const src = writes === 1 ? 'local:upload' : `local:upload-${writes}`
+      blobs.set(src, blob)
+      return src
     },
     async deleteImage(src: string) { blobs.delete(src) },
   }
@@ -147,4 +154,78 @@ test('fills the picker block and keeps a label changed while the image was savin
   assert.ok(undoManager.undo())
   assert.equal(image()?.src, '')
   assert.equal(image()?.label, 'My label')
+})
+
+test('fills the existing block and adds the rest of a PDF batch in one undo step', async (t) => {
+  const { doc, undoManager } = createPage(t, [
+    { id: 'existing', kind: 'image', label: 'My report', retainedSources: ['local:earlier'] },
+    { id: 'text', kind: 'text' },
+  ])
+  const { storage, blobs } = imageStorage()
+  updateNodeLabel(doc, 'text', 'Previous edit')
+  let layoutTransactions = 0
+  doc.on('afterTransaction', (transaction) => {
+    if (transaction.origin === LAYOUT_MUTATION_ORIGIN) layoutTransactions += 1
+  })
+
+  const [first, second] = await importImages(doc, undoManager, renderedPages, { id: 'existing', kind: 'image' }, { storage })
+  const tree = toPlainTree(doc)!
+  assert.equal(first, 'existing')
+  assert.deepEqual(tree.children?.map(({ id }) => id), ['existing', 'text', second])
+  assert.equal(findNode(tree, first)?.label, 'My report')
+  assert.equal(findNode(tree, first)?.alt, 'Report (1)')
+  assert.equal(findNode(tree, second)?.label, 'Report (2)')
+  assert.equal(layoutTransactions, 1)
+  assert.equal(undoManager.undoStack.length, 2)
+  assert.ok(undoManager.undo())
+  assert.equal(findNode(toPlainTree(doc)!, first)?.src, '')
+  assert.equal(findNode(toPlainTree(doc)!, second), null)
+  assert.equal(findNode(toPlainTree(doc)!, 'text')?.label, 'Previous edit')
+  assert.deepEqual([...pageImageSources(doc)].sort(), ['local:earlier', 'local:upload', 'local:upload-2'])
+  assert.ok(undoManager.redo())
+  assert.equal(findNode(toPlainTree(doc)!, first)?.src, 'local:upload')
+  assert.equal(findNode(toPlainTree(doc)!, second)?.src, 'local:upload-2')
+  assert.equal(await blobs.get('local:upload-2')?.text(), 'second page')
+})
+
+test('a failed write for a later PDF page releases the earlier pages and changes no layers', async (t) => {
+  const { doc, undoManager } = createPage(t, [])
+  const { storage, blobs } = imageStorage()
+  const before = Y.encodeStateAsUpdate(doc)
+  const quotaError = new DOMException('Storage full', 'QuotaExceededError')
+
+  await assert.rejects(importImages(doc, undoManager, renderedPages, { id: ROOT_ID, kind: 'frame' }, {
+    storage: {
+      ...storage,
+      async storeImage(blob) {
+        if (blobs.size === 1) throw quotaError
+        return storage.storeImage(blob)
+      },
+    },
+  }), quotaError)
+  assert.equal(blobs.size, 0)
+  assert.deepEqual(Y.encodeStateAsUpdate(doc), before)
+  assert.equal(undoManager.undoStack.length, 0)
+})
+
+test('canceling while the last PDF page is saving releases the whole batch', async (t) => {
+  const { doc, undoManager } = createPage(t, [])
+  const { storage, blobs } = imageStorage()
+  const controller = new AbortController()
+  const before = Y.encodeStateAsUpdate(doc)
+
+  await assert.rejects(importImages(doc, undoManager, renderedPages, { id: ROOT_ID, kind: 'frame' }, {
+    signal: controller.signal,
+    storage: {
+      ...storage,
+      async storeImage(blob) {
+        const src = await storage.storeImage(blob)
+        if (blobs.size === 2) controller.abort()
+        return src
+      },
+    },
+  }), { name: 'AbortError' })
+  assert.equal(blobs.size, 0)
+  assert.deepEqual(Y.encodeStateAsUpdate(doc), before)
+  assert.equal(undoManager.undoStack.length, 0)
 })

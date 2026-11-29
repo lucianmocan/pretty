@@ -6,7 +6,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '@/components/ui/button'
 import { PdfImportWorker } from '@/lib/pdf/import-worker-client'
 import { MAX_PDF_INSERT_BYTES, validatePdfBatch } from '@/lib/pdf/import-limits'
-import { deleteUploadedImage, uploadImageFile, baseFileName } from '@/lib/images/client'
+import { baseFileName } from '@/lib/images/client'
+import type { ImageImportItem } from '@/lib/editor/import-image'
 
 export interface PdfPickerRequest {
   files: File[]
@@ -21,15 +22,7 @@ export interface PdfPickerRequest {
 interface PdfPagePickerDialogProps {
   request: PdfPickerRequest
   onCancel: () => void
-  onInsertPages: (args: {
-    pageId: string
-    frameId: string
-    nodeId: string | null
-    // One entry per inserted page, in insertion order -- `alt` carries the
-    // source PDF's own filename through to the block (numbered when that
-    // PDF contributes more than one page) instead of a generic label.
-    pages: Array<{ url: string; alt: string }>
-  }) => void
+  onInsertPages: (request: PdfPickerRequest, pages: ImageImportItem[], signal: AbortSignal) => Promise<void>
 }
 
 interface PdfEntry {
@@ -119,7 +112,7 @@ export function PdfPagePickerDialog({ request, onCancel, onInsertPages }: PdfPag
     if (!worker || totalSelected === 0 || inserting) return
     setInserting(true)
     setInsertError(null)
-    const pages: Array<{ url: string; alt: string }> = []
+    const pages: ImageImportItem[] = []
     let totalBytes = 0
     try {
       for (const [fileIndex, entry] of entries.entries()) {
@@ -130,15 +123,12 @@ export function PdfPagePickerDialog({ request, onCancel, onInsertPages }: PdfPag
           worker.signal.throwIfAborted()
           totalBytes += blob.size
           if (totalBytes > MAX_PDF_INSERT_BYTES) throw new Error('The selected pages are too large to insert together.')
-          const url = await uploadImageFile(blob, `pdf-page-${pageIndex + 1}.svg`)
-          const alt = selectedPages.length > 1 ? `${baseName} (${index + 1})` : baseName
-          pages.push({ url, alt })
+          const name = selectedPages.length > 1 ? `${baseName} (${index + 1})` : baseName
+          pages.push({ blob, name })
         }
       }
-      worker.signal.throwIfAborted()
-      onInsertPages({ pageId: request.pageId, frameId: request.frameId, nodeId: request.nodeId, pages })
+      await onInsertPages(request, pages, worker.signal)
     } catch (error) {
-      await Promise.allSettled(pages.map(({ url }) => deleteUploadedImage(url)))
       if (!worker.signal.aborted) setInsertError(error instanceof Error ? error.message : 'Could not insert the selected pages.')
     } finally {
       if (!worker.signal.aborted) setInserting(false)

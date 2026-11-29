@@ -23,7 +23,7 @@ import { getYDoc, getUndoManager, blockFragmentName } from '@/lib/yjs/doc-store'
 import { setStaticBlockPlainText } from '@/lib/tiptap/static-block-document'
 import { deleteSelection } from '@/lib/editor/delete-selection'
 import { duplicateLayers } from '@/lib/editor/duplicate-layers'
-import { importImage, type ImageImportDestination } from '@/lib/editor/import-image'
+import { importImage, importImages, type ImageImportDestination, type ImageImportItem } from '@/lib/editor/import-image'
 import { pasteLayers } from '@/lib/editor/paste-layers'
 import { BrowserExportSurfaces } from '@/components/export/browser-export-surfaces'
 import { createBrowserExport, waitForExportSurfaces } from '@/lib/browser-export'
@@ -38,7 +38,6 @@ import {
   updateNodePositions,
   cycleGutterLine,
   addBlock,
-  updateImageProps,
   seedRootFrame,
   toPlainTree,
   ROOT_ID,
@@ -1212,12 +1211,17 @@ export default function DocumentEditorPage() {
     setPdfPicker({ files: [file], pageId: activePageId, frameId, nodeId })
   }
 
-  async function importImageOnPage(pageId: string, file: File, destination: ImageImportDestination) {
+  function getImageImportPage(pageId: string) {
     const canCommit = () => !deletingPageIdsRef.current.has(pageId) &&
       getDocumentMeta(docId)?.pageIds.includes(pageId) === true
     if (!canCommit()) throw new Error('The destination page is no longer available.')
     const { doc } = getYDoc(pageId)
-    return importImage(doc, getUndoManager(pageId), file, destination, { canCommit })
+    return { doc, undoManager: getUndoManager(pageId), canCommit }
+  }
+
+  async function importImageOnPage(pageId: string, file: File, destination: ImageImportDestination) {
+    const { doc, undoManager, canCommit } = getImageImportPage(pageId)
+    await importImage(doc, undoManager, file, destination, { canCommit })
   }
 
   // Files dropped directly onto the canvas (not from the image block's own
@@ -1247,36 +1251,14 @@ export default function DocumentEditorPage() {
     }
   }
 
-  function handleInsertPdfPages({
-    pageId,
-    frameId,
-    nodeId,
-    pages,
-  }: {
-    pageId: string
-    frameId: string
-    nodeId: string | null
-    pages: Array<{ url: string; alt: string }>
-  }) {
-    if (pages.length === 0) return
-    const doc = getYDoc(pageId).doc
-    const [first, ...rest] = pages
-    const firstId = nodeId ?? addBlock(doc, frameId, 'image')
-    const currentTree = toPlainTree(doc)
-    const currentFirst = currentTree ? findNode(currentTree, firstId) : null
-    updateImageProps(doc, firstId, {
-      src: first.url,
-      alt: first.alt,
-      ...(!currentFirst?.label?.trim() && { label: first.alt }),
-    })
-    const insertedIds = [firstId]
-    for (const { url, alt } of rest) {
-      const id = addBlock(doc, frameId, 'image')
-      updateImageProps(doc, id, { src: url, alt, label: alt })
-      insertedIds.push(id)
-    }
-    setPdfPicker(null)
-    if (activePageId === pageId) handleSelectionChange(insertedIds)
+  async function handleInsertPdfPages(request: PdfPickerRequest, pages: ImageImportItem[], signal: AbortSignal) {
+    const { pageId, frameId, nodeId } = request
+    signal.throwIfAborted()
+    const { doc, undoManager, canCommit } = getImageImportPage(pageId)
+    const destination: ImageImportDestination = nodeId ? { id: nodeId, kind: 'image' } : { id: frameId, kind: 'frame' }
+    const insertedIds = await importImages(doc, undoManager, pages, destination, { canCommit, signal })
+    setPdfPicker((current) => current === request ? null : current)
+    if (activePageIdRef.current === pageId) handleSelectionChange(insertedIds)
   }
 
   function handleZoomIn() {
