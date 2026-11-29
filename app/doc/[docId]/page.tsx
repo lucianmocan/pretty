@@ -21,6 +21,7 @@ import { CanvasToolbar } from '@/components/canvas/canvas-toolbar'
 import { preloadLayoutTree, useLayoutTree } from '@/lib/use-layout-tree'
 import { getYDoc, getUndoManager, blockFragmentName } from '@/lib/yjs/doc-store'
 import { setStaticBlockPlainText } from '@/lib/tiptap/static-block-document'
+import { deleteSelection } from '@/lib/editor/delete-selection'
 import { BrowserExportSurfaces } from '@/components/export/browser-export-surfaces'
 import { createBrowserExport, waitForExportSurfaces } from '@/lib/browser-export'
 import { getExportPreferences } from '@/lib/app-preferences'
@@ -821,7 +822,7 @@ export default function DocumentEditorPage() {
         handleZoomReset()
         return
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && !selectedIds.includes(ROOT_ID)) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.some((id) => id !== ROOT_ID)) {
         e.preventDefault()
         handleRemoveMany(selectedIds)
         return
@@ -1084,33 +1085,15 @@ export default function DocumentEditorPage() {
     }
   }
 
-  function handleRemoveMany(ids: string[]) {
-    if (!activePageId || !tree) return
-    const removable = ids.filter((id) => id !== ROOT_ID && findNode(tree, id))
-    if (removable.length === 0) return
-    const removed = new Set(removable)
-    const first = findNode(tree, removable[0])
-    const parent = first ? findParent(tree, first.id) : null
-    const siblings = parent?.children ?? []
-    const index = siblings.findIndex((sibling) => sibling.id === first?.id)
-    const fallback =
-      siblings.slice(Math.max(0, index + 1)).find((sibling) => !removed.has(sibling.id)) ??
-      siblings.slice(0, Math.max(0, index)).reverse().find((sibling) => !removed.has(sibling.id)) ??
-      parent ??
-      tree
-
-    const undoManager = getUndoManager(activePageId)
+  function handleRemoveMany(ids: readonly string[]) {
+    if (!activePageId || deletingPageIdsRef.current.has(activePageId)) return
     const doc = getYDoc(activePageId).doc
-    const before = undoManager.undoStack.length
-    undoManager.stopCapturing()
-    for (const id of removable) {
-      removeNode(doc, id)
-    }
-    undoManager.stopCapturing()
-    setSelectedIds([fallback.id])
+    const result = deleteSelection(doc, getUndoManager(activePageId), ids)
+    if (!result) return
+    const { deletedIds, nextSelectionId, undoEntry } = result
+    setSelectedIds([nextSelectionId])
     setEditingId(null)
-    const undoEntry = undoManager.undoStack[before]
-    setDeleteNotice(undoEntry ? { pageId: activePageId, deletedIds: removable, undoEntry } : null)
+    setDeleteNotice(undoEntry ? { pageId: activePageId, deletedIds, undoEntry } : null)
   }
 
   function handleRemove(id: string) {
@@ -1715,6 +1698,7 @@ export default function DocumentEditorPage() {
                     tree={tree}
                     selectedIds={selectedIds}
                     onSelectionChange={handleSelectionChange}
+                    onDeleteSelection={handleRemoveMany}
                     gutterClickMode={gutterClickMode}
                     onGutterClickModeChange={setGutterClickMode}
                     onOpenCustomize={handleOpenCustomize}

@@ -114,7 +114,6 @@ import {
   addCallout,
   groupNodes,
   ungroupNode,
-  removeNode,
   ROOT_ID,
   type GutterClickMode,
   toPlainTree,
@@ -213,6 +212,7 @@ interface InspectorPanelProps {
   tree: LayoutNode
   selectedIds: string[]
   onSelectionChange: (ids: string[]) => void
+  onDeleteSelection: (ids: readonly string[]) => void
   gutterClickMode: GutterClickMode
   onGutterClickModeChange: (mode: GutterClickMode) => void
   // Opens the app-wide Customize dialog to the given tab -- triggered from
@@ -659,11 +659,13 @@ function MultiSelectPanel({
   tree,
   selectedIds,
   onSelectionChange,
+  onDeleteSelection,
 }: {
   docId: string
   tree: LayoutNode
   selectedIds: string[]
   onSelectionChange: (ids: string[]) => void
+  onDeleteSelection: (ids: readonly string[]) => void
 }) {
   const { doc } = getYDoc(docId)
   const { geometry, measureAll } = useGeometryRegistry()
@@ -688,11 +690,6 @@ function MultiSelectPanel({
     measureAll()
     const groupId = groupNodes(doc, selectedIds, geometryRecord(geometry, selectedIds))
     if (groupId) onSelectionChange([groupId])
-  }
-
-  function handleDeleteAll() {
-    for (const id of selectedIds) removeNode(doc, id)
-    onSelectionChange([ROOT_ID])
   }
 
   return (
@@ -781,7 +778,7 @@ function MultiSelectPanel({
 
         <Separator />
         <div className="scripture-inspector-section">
-          <Button variant="destructive" size="sm" onClick={handleDeleteAll}>
+          <Button variant="destructive" size="sm" onClick={() => onDeleteSelection(selectedIds)}>
             Delete {selectedIds.length} blocks
           </Button>
         </div>
@@ -1524,6 +1521,7 @@ export function InspectorPanel({
   tree,
   selectedIds,
   onSelectionChange,
+  onDeleteSelection,
   gutterClickMode,
   onGutterClickModeChange,
   onOpenCustomize,
@@ -1565,7 +1563,13 @@ export function InspectorPanel({
 
   if (selectedIds.length > 1) {
     return (
-      <MultiSelectPanel docId={docId} tree={tree} selectedIds={selectedIds} onSelectionChange={onSelectionChange} />
+      <MultiSelectPanel
+        docId={docId}
+        tree={tree}
+        selectedIds={selectedIds}
+        onSelectionChange={onSelectionChange}
+        onDeleteSelection={onDeleteSelection}
+      />
     )
   }
 

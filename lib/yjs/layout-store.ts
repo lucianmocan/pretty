@@ -430,14 +430,26 @@ export function addFrame(doc: Y.Doc, parentId: string): string {
 }
 
 export function removeNode(doc: Y.Doc, id: string) {
-  const root = ensureRootFrame(doc)
-  if (id === ROOT_ID) return
-  const info = findParentInfo(root, id)
-  if (!info) return
-  const removedNode = info.children.get(info.index).toJSON() as LayoutNode
-  retainPageImages(doc, collectLocalImageSources([removedNode]))
+  removeNodes(doc, [id])
+}
+
+export function removeNodes(doc: Y.Doc, ids: readonly string[]): void {
+  const root = getRootMap(doc)
+  const targets = ids.filter((id) => id !== ROOT_ID)
+  const nodes: LayoutNode[] = []
+  for (const id of targets) {
+    const node = findNodeMap(root, id)
+    if (node) nodes.push(node.toJSON() as LayoutNode)
+  }
+  if (nodes.length === 0) return
+
+  // Retained references are recorded outside the undoable layout change.
+  retainPageImages(doc, collectLocalImageSources(nodes))
   doc.transact(() => {
-    info.children.delete(info.index, 1)
+    for (const id of targets) {
+      const info = findParentInfo(root, id)
+      if (info) info.children.delete(info.index, 1)
+    }
   }, LAYOUT_MUTATION_ORIGIN)
 }
 

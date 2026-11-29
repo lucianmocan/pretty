@@ -2,10 +2,10 @@
 
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useEditor, useEditorState, EditorContent, type Editor } from '@tiptap/react'
-import { Collaboration } from '@tiptap/extension-collaboration'
 import { TextSelection } from '@tiptap/pm/state'
 import { getYDoc, getUndoManager, blockFragmentName } from '@/lib/yjs/doc-store'
 import { baseExtensions } from '@/lib/tiptap/extensions'
+import { PageCollaboration } from '@/lib/tiptap/page-collaboration'
 import { tokenizeCodeInWorker } from '@/lib/shiki/client-tokenizer'
 import { useSyntaxPriority } from '@/lib/shiki/use-syntax-priority'
 import {
@@ -290,7 +290,7 @@ function InteractiveBlockEditor({
       extensions: [
         ...baseExtensions(),
         ...(kind === 'code' ? [SyntaxDecorations] : []),
-        Collaboration.configure({ fragment, yUndoOptions: { undoManager } }),
+        PageCollaboration.configure({ fragment, yUndoOptions: { undoManager } }),
       ],
       editorProps: {
         attributes: {
