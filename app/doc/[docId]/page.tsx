@@ -22,6 +22,7 @@ import { preloadLayoutTree, useLayoutTree } from '@/lib/use-layout-tree'
 import { getYDoc, getUndoManager, blockFragmentName } from '@/lib/yjs/doc-store'
 import { setStaticBlockPlainText } from '@/lib/tiptap/static-block-document'
 import { deleteSelection } from '@/lib/editor/delete-selection'
+import { pasteLayers } from '@/lib/editor/paste-layers'
 import { BrowserExportSurfaces } from '@/components/export/browser-export-surfaces'
 import { createBrowserExport, waitForExportSurfaces } from '@/lib/browser-export'
 import { getExportPreferences } from '@/lib/app-preferences'
@@ -30,7 +31,6 @@ import {
   moveNodeToEdge,
   duplicateNode,
   copyNodesToClipboard,
-  pasteClipboard,
   hasClipboardContent,
   removeNode,
   moveNodeBeforeSibling,
@@ -779,15 +779,9 @@ export default function DocumentEditorPage() {
       if (command && e.key.toLowerCase() === 'v') {
         if (!activePageId || !tree || !hasClipboardContent()) return
         e.preventDefault()
-        // Paste into the parent of whatever's currently selected (or the
-        // selected frame itself), same target logic Cmd+A already uses --
-        // not necessarily the parent the copied node(s) came from, since
-        // selection (and even the page) may have changed since copying.
-        const selected = findNode(tree, selectedIds[0] ?? ROOT_ID)
-        const parent = selected?.kind === 'frame' ? selected : selected ? findParent(tree, selected.id) : null
         const pageId = activePageId
         setOperationError(null)
-        void pasteClipboard(getYDoc(pageId).doc, parent?.id ?? ROOT_ID, {
+        void pasteLayers(getYDoc(pageId).doc, getUndoManager(pageId), selectedIds, {
           canCommit: () => !deletingPageIdsRef.current.has(pageId) &&
             getDocumentMeta(docId) !== null && getPageIds(docId).includes(pageId),
         }).then((pasted) => {

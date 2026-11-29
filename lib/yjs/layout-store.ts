@@ -610,13 +610,15 @@ export async function copyNodesToClipboard(
   }
 }
 
+export interface ClipboardPasteOptions {
+  images?: { storeImage: (blob: Blob) => Promise<string>; deleteImage: (src: string) => Promise<void> }
+  canCommit?: () => boolean
+}
+
 export async function pasteClipboard(
   doc: Y.Doc,
   parentId: string,
-  options: {
-    images?: { storeImage: (blob: Blob) => Promise<string>; deleteImage: (src: string) => Promise<void> }
-    canCommit?: () => boolean
-  } = {},
+  options: ClipboardPasteOptions & { undoManager?: Y.UndoManager } = {},
 ): Promise<string[]> {
   const clipboard = pendingClipboard ? await pendingClipboard : nodeClipboard
   if (!clipboard) return []
@@ -645,17 +647,23 @@ export async function pasteClipboard(
     })
 
     retainPageImages(doc, collectLocalImageSources(prepared.map(({ plan }) => plan.node)))
-    doc.transact(() => {
-      for (const { plan, content } of prepared) {
-        for (const { sourceId, duplicateId } of plan.contentPairs) {
-          const storedContent = content.get(sourceId)
-          if (!storedContent) continue
-          setStaticBlockContent(doc.getXmlFragment(blockFragmentName(duplicateId)), storedContent)
+    // Start the undo step at insertion, after any asynchronous image copies.
+    options.undoManager?.stopCapturing()
+    try {
+      doc.transact(() => {
+        for (const { plan, content } of prepared) {
+          for (const { sourceId, duplicateId } of plan.contentPairs) {
+            const storedContent = content.get(sourceId)
+            if (!storedContent) continue
+            setStaticBlockContent(doc.getXmlFragment(blockFragmentName(duplicateId)), storedContent)
+          }
         }
-      }
-      const children = parent.get('children') as Y.Array<Y.Map<unknown>>
-      children.push(prepared.map(({ node }) => node))
-    }, LAYOUT_MUTATION_ORIGIN)
+        const children = parent.get('children') as Y.Array<Y.Map<unknown>>
+        children.push(prepared.map(({ node }) => node))
+      }, LAYOUT_MUTATION_ORIGIN)
+    } finally {
+      options.undoManager?.stopCapturing()
+    }
     return prepared.map(({ plan }) => plan.node.id)
   }
 
