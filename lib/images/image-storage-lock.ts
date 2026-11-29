@@ -1,6 +1,6 @@
 let localTail = Promise.resolve()
 
-/** Clipboard reads can overlap, but page cleanup waits for them to finish. */
+/** Image reads can overlap while page cleanup waits for them to finish. */
 export async function withImageStorageLock<T>(
   operation: () => Promise<T>,
   mode: LockMode = 'exclusive',

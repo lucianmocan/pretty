@@ -64,6 +64,7 @@ test('invalid stored data stays intact when a mutation is attempted', async (t) 
 test('a legacy single-page document keeps its page ID when the manifest is upgraded', async (t) => {
   mockStorage(t, JSON.stringify([{ id: 'legacy', name: 'Legacy', createdAt: 1, updatedAt: 2 }]))
   assert.deepEqual(getPageIds('legacy'), ['legacy'])
+  assert.deepEqual(listDocuments()[0].pageIds, ['legacy'])
   const newPage = await addPage('legacy')
   const startingOrder = getPageIds('legacy')
   await renameDocument('legacy', 'Renamed')

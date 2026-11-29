@@ -8,7 +8,7 @@ export async function processPendingPageDeletions(cleanup: (pageId: string) => P
     try {
       // Treat a still-listed page as live even if an older or conflicting
       // manifest also left a cleanup record for it.
-      if (listDocuments().some(({ id, pageIds }) => (pageIds?.length ? pageIds : [id]).includes(pageId))) continue
+      if (listDocuments().some(({ pageIds }) => pageIds.includes(pageId))) continue
       await cleanup(pageId)
       await completePageDeletion(pageId)
     } catch (cause) {

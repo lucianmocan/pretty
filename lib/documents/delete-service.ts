@@ -38,7 +38,7 @@ const browserDeletionDependencies: PageDeletionDependencies = {
   loadImageSources,
   async loadProtectedImageSources() {
     const sources = new Set<string>()
-    const pages = listDocuments().flatMap(({ id, pageIds }) => pageIds?.length ? pageIds : [id])
+    const pages = listDocuments().flatMap(({ pageIds }) => pageIds)
     for (const pageId of new Set(pages)) {
       for (const src of await loadImageSources(pageId)) sources.add(src)
     }

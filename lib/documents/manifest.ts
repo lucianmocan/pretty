@@ -1,38 +1,17 @@
-export const DOCUMENT_MANIFEST_KEY = 'scripture:documents'
+import { browserManifestRepository, type Manifest } from './manifest-repository.ts'
+import type { DocumentMeta, PageNumberSettings, PageNumberTypography } from './manifest-types.ts'
 
-interface Manifest {
-  version: 1
-  documents: DocumentMeta[]
-  pendingPageDeletions: string[]
-}
+export { DOCUMENT_MANIFEST_KEY } from './manifest-repository.ts'
+export type {
+  DocumentMeta,
+  PageNumberHorizontalPosition,
+  PageNumberNumeralStyle,
+  PageNumberSettings,
+  PageNumberTypography,
+  PageNumberVerticalPosition,
+} from './manifest-types.ts'
 
-export type PageNumberVerticalPosition = 'top' | 'bottom'
-export type PageNumberHorizontalPosition = 'left' | 'center' | 'right'
-export type PageNumberNumeralStyle = 'arabic' | 'roman'
-
-export interface PageNumberTypography {
-  fontFamily: string
-  fontSource: 'local' | 'google' | 'system'
-  fontWeight: number
-  fontStyle: 'normal' | 'italic'
-  fontSize: number
-  lineHeight: number
-  letterSpacing: number
-  textColor: string
-  highlightColor: string | null
-  underline: boolean
-  strike: boolean
-}
-
-export interface PageNumberSettings {
-  enabled: boolean
-  vertical: PageNumberVerticalPosition
-  horizontal: PageNumberHorizontalPosition
-  numeralStyle: PageNumberNumeralStyle
-  startPageId: string | null
-  hiddenPageIds: string[]
-  typography: PageNumberTypography
-}
+const { read: readManifest, update: updateManifest } = browserManifestRepository
 
 export const DEFAULT_PAGE_NUMBER_TYPOGRAPHY: PageNumberTypography = {
   fontFamily: 'Geist Sans',
@@ -58,79 +37,6 @@ export const DEFAULT_PAGE_NUMBER_SETTINGS: PageNumberSettings = {
   typography: DEFAULT_PAGE_NUMBER_TYPOGRAPHY,
 }
 
-export interface DocumentMeta {
-  id: string
-  name: string
-  createdAt: number
-  updatedAt: number
-  // Ordered list of page (Yjs doc) ids -- each page is a fully independent
-  // Y.Doc via lib/yjs/doc-store.ts's existing getYDoc(id), the exact same
-  // mechanism a single-page document already used. pageIds[0] === id for
-  // every document's first page, reusing the doc's own id directly (no
-  // migration needed for documents saved before multi-page existed --
-  // getPageIds() below defaults a missing/empty array to [id]).
-  pageIds: string[]
-  // Optional user-facing names keyed by page id. Kept separate from pageIds
-  // so reordering never changes a page's name; absent entries use the
-  // position-aware number plus an "Untitled" fallback in the UI.
-  pageNames?: Record<string, string>
-  pageNumberSettings?: PageNumberSettings
-  // Shown as a card in the dashboard's "Pinned" section instead of the
-  // plain list below it. Optional/undefined (not a plain boolean default)
-  // so documents saved before this existed don't need a migration --
-  // every read site already treats a missing value as "not pinned".
-  pinned?: boolean
-}
-
-/**
- * The list of documents (id, name, timestamps, page ids) lives in
- * localStorage -- small, synchronous, easy to inspect. Actual document
- * content lives in IndexedDB via Yjs (see lib/yjs/doc-store.ts), one Y.Doc
- * per page id; this is just the manifest.
- */
-function readManifest(): Manifest {
-  try {
-    const raw = localStorage.getItem(DOCUMENT_MANIFEST_KEY)
-    const parsed: unknown = raw === null ? [] : JSON.parse(raw)
-    const state = Array.isArray(parsed)
-      ? { version: 1, documents: parsed, pendingPageDeletions: [] }
-      : parsed as Partial<Manifest> | null
-    if (
-      state?.version !== 1 ||
-      !Array.isArray(state.documents) ||
-      !state.documents.every((doc) => doc && typeof doc.id === 'string' &&
-        (doc.pageIds === undefined || (Array.isArray(doc.pageIds) && doc.pageIds.every((id: unknown) => typeof id === 'string')))
-      ) ||
-      !Array.isArray(state.pendingPageDeletions) ||
-      !state.pendingPageDeletions.every((id) => typeof id === 'string')
-    ) {
-      throw new Error('Unrecognized manifest format')
-    }
-    return state as Manifest
-  } catch (cause) {
-    throw new Error('Could not read your document list from browser storage.', { cause })
-  }
-}
-
-async function updateManifest<T>(update: (manifest: Manifest) => T): Promise<T> {
-  function commit(): T {
-    const manifest = readManifest()
-    const result = update(manifest)
-    try {
-      localStorage.setItem(DOCUMENT_MANIFEST_KEY, JSON.stringify(manifest))
-    } catch (cause) {
-      throw new Error('Could not save document changes to browser storage.', { cause })
-    }
-    return result
-  }
-
-  // localStorage replaces a single value atomically. The lock also serializes
-  // the read and edit that precede that write across tabs of the current app.
-  return globalThis.navigator?.locks
-    ? navigator.locks.request(DOCUMENT_MANIFEST_KEY, async () => commit())
-    : commit()
-}
-
 export function listDocuments(): DocumentMeta[] {
   if (typeof window === 'undefined') return []
   return readManifest().documents.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -141,14 +47,8 @@ export function getDocumentMeta(id: string): DocumentMeta | null {
   return readManifest().documents.find((doc) => doc.id === id) ?? null
 }
 
-function pageIdsOf(doc: DocumentMeta): string[] {
-  return doc.pageIds?.length ? doc.pageIds : [doc.id]
-}
-
-/** Documents saved before multi-page support reuse their ID as the page ID. */
 export function getPageIds(id: string): string[] {
-  const doc = getDocumentMeta(id)
-  return doc ? pageIdsOf(doc) : [id]
+  return getDocumentMeta(id)?.pageIds ?? [id]
 }
 
 export function getPageNames(id: string): Record<string, string> {
@@ -249,7 +149,7 @@ export function deleteDocumentMeta(id: string): Promise<void> {
   return updateManifest((manifest) => {
     const doc = requireDocument(manifest.documents, id)
     manifest.documents = manifest.documents.filter((item) => item.id !== id)
-    queuePageDeletions(manifest, pageIdsOf(doc))
+    queuePageDeletions(manifest, doc.pageIds)
   })
 }
 
@@ -267,7 +167,7 @@ export function addPage(docId: string): Promise<string> {
   return updateManifest(({ documents }) => {
     const doc = requireDocument(documents, docId)
     const pageId = crypto.randomUUID()
-    doc.pageIds = [...pageIdsOf(doc), pageId]
+    doc.pageIds.push(pageId)
     doc.updatedAt = Date.now()
     return pageId
   })
@@ -277,7 +177,7 @@ export function addPage(docId: string): Promise<string> {
 export function insertDuplicatedPage(docId: string, sourcePageId: string, duplicatePageId: string): Promise<void> {
   return updateManifest(({ documents }) => {
     const doc = requireDocument(documents, docId)
-    const pageIds = pageIdsOf(doc)
+    const pageIds = doc.pageIds
     const sourceIndex = pageIds.indexOf(sourcePageId)
     if (sourceIndex < 0) throw new Error('Page not found.')
 
@@ -303,7 +203,7 @@ export function insertDuplicatedPage(docId: string, sourcePageId: string, duplic
 export function removePage(docId: string, pageId: string): Promise<void> {
   return updateManifest((manifest) => {
     const doc = requireDocument(manifest.documents, docId)
-    const pageIds = pageIdsOf(doc)
+    const pageIds = doc.pageIds
     const removedIndex = pageIds.indexOf(pageId)
     if (removedIndex < 0) throw new Error('Page not found.')
     const nextPageIds = pageIds.filter((id) => id !== pageId)
@@ -326,7 +226,7 @@ export function removePage(docId: string, pageId: string): Promise<void> {
 export function renamePage(docId: string, pageId: string, name: string): Promise<void> {
   return updateManifest(({ documents }) => {
     const doc = requireDocument(documents, docId)
-    if (!pageIdsOf(doc).includes(pageId)) throw new Error('Page not found.')
+    if (!doc.pageIds.includes(pageId)) throw new Error('Page not found.')
     const nextNames = { ...(doc.pageNames ?? {}) }
     const trimmedName = name.trim()
     if (trimmedName) nextNames[pageId] = trimmedName
@@ -362,7 +262,7 @@ export function reorderPages(
 ): Promise<void> {
   return updateManifest(({ documents }) => {
     const doc = requireDocument(documents, docId)
-    const current = pageIdsOf(doc)
+    const current = doc.pageIds
     // Compare inside the manifest lock, immediately before editing the list.
     if (!samePageOrder(current, expectedOrder)) throw new PageOrderConflictError()
 

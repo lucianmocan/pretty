@@ -69,10 +69,6 @@ function relativeTime(timestamp: number): string {
   return rtf.format(Math.round(duration), 'year')
 }
 
-function documentPageCount(doc: DocumentMeta): number {
-  return doc.pageIds?.length || 1
-}
-
 function plural(count: number, singular: string): string {
   return `${count} ${singular}${count === 1 ? '' : 's'}`
 }
@@ -86,7 +82,7 @@ interface DocumentOpenLinkProps {
 
 function DocumentOpenLink({ documentMeta, className, ariaLabel, children }: DocumentOpenLinkProps) {
   const warmActivePage = () => {
-    const firstPageId = documentMeta.pageIds?.[0] ?? documentMeta.id
+    const [firstPageId] = documentMeta.pageIds
     void getYDoc(firstPageId).synced
   }
 
@@ -247,7 +243,7 @@ export default function DocumentsDashboardPage() {
   }, [docs, query, contentIndex])
   const isSearching = query.length > 0
   const indexing = docs !== null && docs.some((doc) => !(doc.id in contentIndex))
-  const totalPages = docs?.reduce((total, doc) => total + documentPageCount(doc), 0) ?? 0
+  const totalPages = docs?.reduce((total, doc) => total + doc.pageIds.length, 0) ?? 0
 
   return (
     <div className="scripture-dashboard-shell">
@@ -359,7 +355,7 @@ export default function DocumentsDashboardPage() {
                                 )}
 
                                 <div className="scripture-doc-card-meta">
-                                  <span>{plural(documentPageCount(doc), 'page')}</span>
+                                  <span>{plural(doc.pageIds.length, 'page')}</span>
                                   <span>Updated {relativeTime(doc.updatedAt)}</span>
                                 </div>
 
@@ -489,7 +485,7 @@ export default function DocumentsDashboardPage() {
                             )}
 
                             <span className="scripture-doc-list-pages">
-                              {plural(documentPageCount(doc), 'page')}
+                              {plural(doc.pageIds.length, 'page')}
                             </span>
                             <span className="scripture-doc-list-time">Updated {relativeTime(doc.updatedAt)}</span>
 

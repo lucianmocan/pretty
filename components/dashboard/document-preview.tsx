@@ -8,8 +8,8 @@ import { normalizePageNumberSettings } from '@/lib/documents/manifest'
 import { resolvePageNumber } from '@/lib/documents/page-numbers'
 
 export function DocumentPreview({ documentMeta }: { documentMeta: DocumentMeta }) {
-  const pageId = documentMeta.pageIds?.[0] ?? documentMeta.id
-  const pageIds = documentMeta.pageIds?.length ? documentMeta.pageIds : [documentMeta.id]
+  const { pageIds } = documentMeta
+  const [pageId] = pageIds
   const pageNumberSettings = normalizePageNumberSettings(documentMeta.pageNumberSettings)
   const pageNumber = resolvePageNumber(pageIds, pageId, pageNumberSettings)
 
