@@ -35,7 +35,7 @@ import {
   removeNode,
   moveNodeBeforeSibling,
   updateNodeGeometry,
-  updateNodePosition,
+  updateNodePositions,
   cycleGutterLine,
   addBlock,
   updateImageProps,
@@ -43,6 +43,7 @@ import {
   toPlainTree,
   ROOT_ID,
   type GutterClickMode,
+  type LayerPositionUpdate,
 } from '@/lib/yjs/layout-store'
 import type { PositionPatch, SizePatch } from '@/lib/layout/resize-geometry'
 import {
@@ -63,6 +64,7 @@ import {
   PageOrderConflictError,
 } from '@/lib/documents/manifest'
 import { AppMenubar } from '@/components/layout/app-menubar'
+import { PageHistoryControls } from '@/components/editor/page-history-controls'
 import { RouteLoadingScreen } from '@/components/layout/route-loading'
 import { EditorRegistryProvider } from '@/components/editor/editor-registry'
 import { CustomizeDialog } from '@/components/customize/customize-dialog'
@@ -250,6 +252,7 @@ export default function DocumentEditorPage() {
     : null
   const tree = useLayoutTree(activePageId)
   const treeMounted = Boolean(tree)
+  const undoManager = tree && activePageId ? getYDoc(activePageId).undoManager : null
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   // Figma-style selection model, canvas-mode blocks only (flex-mode blocks
   // stay always-editable, as before -- there's no competing "drag the whole
@@ -750,12 +753,9 @@ export default function DocumentEditorPage() {
 
       const command = e.metaKey || e.ctrlKey
       if (command && e.key.toLowerCase() === 'z') {
-        if (!activePageId) return
+        if (!undoManager) return
         e.preventDefault()
-        const manager = getUndoManager(activePageId)
-        if (e.shiftKey) manager.redo()
-        else manager.undo()
-        setDeleteNotice(null)
+        handlePageHistory(e.shiftKey ? 'redo' : 'undo')
         return
       }
       if (command && e.key.toLowerCase() === 'd') {
@@ -836,18 +836,20 @@ export default function DocumentEditorPage() {
       }
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) && activePageId && tree) {
         const delta = e.shiftKey ? 10 : 1
-        let changed = false
-        for (const id of selectedIds) {
+        const positions = selectedIds.flatMap((id) => {
           const node = findNode(tree, id)
           const parent = node ? findParent(tree, id) : null
-          if (!node || parent?.childLayout !== 'canvas') continue
-          changed = true
-          updateNodePosition(getYDoc(activePageId).doc, id, {
+          if (!node || parent?.childLayout !== 'canvas') return []
+          return [{
+            id,
             x: Math.max(0, (node.x ?? 0) + (e.key === 'ArrowLeft' ? -delta : e.key === 'ArrowRight' ? delta : 0)),
             y: Math.max(0, (node.y ?? 0) + (e.key === 'ArrowUp' ? -delta : e.key === 'ArrowDown' ? delta : 0)),
-          })
+          }]
+        })
+        if (positions.length > 0) {
+          e.preventDefault()
+          handleRepositionNodes(positions)
         }
-        if (changed) e.preventDefault()
       }
     }
     function onKeyUp(e: KeyboardEvent) {
@@ -864,7 +866,7 @@ export default function DocumentEditorPage() {
       window.removeEventListener('paste', onPaste)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, activePageId, tree, editingId])
+  }, [selectedIds, activePageId, tree, editingId, undoManager])
 
   // Switching pages promotes the target canvas into a bounded MRU cache.
   // Inactive canvases use a CSS keep-alive so their DOM and editor instances
@@ -1094,12 +1096,31 @@ export default function DocumentEditorPage() {
     handleRemoveMany([id])
   }
 
+  function handlePageHistory(action: 'undo' | 'redo') {
+    if (!undoManager || undoManager.doc.isDestroyed || !activePageId || deletingPageIdsRef.current.has(activePageId)) {
+      return null
+    }
+    const result = action === 'undo' ? undoManager.undo() : undoManager.redo()
+    setDeleteNotice(null)
+    if (!result) return null
+
+    const layout = toPlainTree(undoManager.doc)
+    if (layout) {
+      setSelectedIds((ids) => {
+        const remaining = ids.filter((id) => findNode(layout, id))
+        if (remaining.length === ids.length) return ids
+        return remaining.length > 0 ? remaining : [layout.id]
+      })
+      setEditingId((id) => id && findNode(layout, id) ? id : null)
+    }
+    return result
+  }
+
   function handleUndoDelete() {
     setDeleteNotice(null)
     if (!activePageId || deleteNotice?.pageId !== activePageId) return
-    const manager = getUndoManager(activePageId)
-    if (manager.undoStack.at(-1) !== deleteNotice.undoEntry) return
-    if (manager.undo()) {
+    if (undoManager?.undoStack.at(-1) !== deleteNotice.undoEntry) return
+    if (handlePageHistory('undo')) {
       setSelectedIds(deleteNotice.deletedIds)
       setEditingId(null)
     }
@@ -1111,13 +1132,13 @@ export default function DocumentEditorPage() {
   }
 
   function handleResizeNode(id: string, size: SizePatch, position?: PositionPatch) {
-    if (!activePageId) return
-    updateNodeGeometry(getYDoc(activePageId).doc, id, size, position)
+    if (!undoManager) return
+    updateNodeGeometry(undoManager.doc, undoManager, id, size, position)
   }
 
-  function handleRepositionNode(id: string, position: { x?: number; y?: number }) {
-    if (!activePageId) return
-    updateNodePosition(getYDoc(activePageId).doc, id, position)
+  function handleRepositionNodes(positions: readonly LayerPositionUpdate[]) {
+    if (!undoManager) return
+    updateNodePositions(undoManager.doc, undoManager, positions)
   }
 
   function beginCanvasPan(e: React.PointerEvent<HTMLDivElement>) {
@@ -1466,7 +1487,7 @@ export default function DocumentEditorPage() {
     onRemove: handleRemove,
     onReorder: handleReorder,
     onResizeNode: handleResizeNode,
-    onRepositionNode: handleRepositionNode,
+    onRepositionNodes: handleRepositionNodes,
     parentChildLayout: 'flex' as const,
     gutterClickMode,
     onGutterClick: handleGutterClick,
@@ -1490,7 +1511,13 @@ export default function DocumentEditorPage() {
           docName={docName ?? ''}
           onRename={handleRename}
           saveState={saveState}
-        />
+        >
+          <PageHistoryControls
+            undoManager={undoManager}
+            onUndo={() => handlePageHistory('undo')}
+            onRedo={() => handlePageHistory('redo')}
+          />
+        </AppMenubar>
 
         <Dialog open={showStarterPicker} onOpenChange={handleStarterPickerChange}>
           <DialogContent className="sm:max-w-lg">

@@ -80,7 +80,7 @@ import {
 import { findNode, findParent, findFirstByKind, collectByKind } from '@/lib/layout/tree-utils'
 import { alignNodes, distributeNodes, type PositionedNode, type AlignEdge } from '@/lib/layout/align-distribute'
 import { listStylePresets, saveStylePreset, deleteStylePreset, type StylePreset } from '@/lib/presets/style-presets'
-import { blockFragmentName, getYDoc } from '@/lib/yjs/doc-store'
+import { blockFragmentName, getUndoManager, getYDoc } from '@/lib/yjs/doc-store'
 import {
   clearFormatAttributesInStaticBlock,
   staticBlockJSON,
@@ -109,7 +109,7 @@ import {
   updateTextProps,
   updateImageProps,
   updateNodeSize,
-  updateNodePosition,
+  updateNodePositions,
   updateNodeGeometry,
   addCallout,
   groupNodes,
@@ -569,6 +569,7 @@ function SizeSection({
     const height = ratio > canvasRatio ? canvasWidth / ratio : canvasHeight
     updateNodeGeometry(
       doc,
+      getUndoManager(docId),
       node.id,
       { width, height },
       { x: (canvasWidth - width) / 2, y: (canvasHeight - height) / 2 }
@@ -681,9 +682,8 @@ function MultiSelectPanel({
   const hasMeasuredSelection = positioned.length === nodes.length
 
   function applyPatch(patch: Record<string, { x: number; y: number }>) {
-    for (const [id, pos] of Object.entries(patch)) {
-      updateNodePosition(doc, id, pos)
-    }
+    const positions = Object.entries(patch).map(([id, position]) => ({ id, ...position }))
+    updateNodePositions(doc, getUndoManager(docId), positions)
   }
 
   function handleGroup() {

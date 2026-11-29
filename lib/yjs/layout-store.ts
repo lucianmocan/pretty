@@ -36,6 +36,15 @@ import {
 
 export const ROOT_ID = 'root'
 
+function transactInUndoStep(doc: Y.Doc, undoManager: Y.UndoManager | undefined, change: () => void) {
+  undoManager?.stopCapturing()
+  try {
+    doc.transact(change, LAYOUT_MUTATION_ORIGIN)
+  } finally {
+    undoManager?.stopCapturing()
+  }
+}
+
 export function pageImageSources(doc: Y.Doc): Set<string> {
   const tree = toPlainTree(doc)
   const all = collectLocalImageSources(tree ? [tree] : [])
@@ -648,22 +657,17 @@ export async function pasteClipboard(
 
     retainPageImages(doc, collectLocalImageSources(prepared.map(({ plan }) => plan.node)))
     // Start the undo step at insertion, after any asynchronous image copies.
-    options.undoManager?.stopCapturing()
-    try {
-      doc.transact(() => {
-        for (const { plan, content } of prepared) {
-          for (const { sourceId, duplicateId } of plan.contentPairs) {
-            const storedContent = content.get(sourceId)
-            if (!storedContent) continue
-            setStaticBlockContent(doc.getXmlFragment(blockFragmentName(duplicateId)), storedContent)
-          }
+    transactInUndoStep(doc, options.undoManager, () => {
+      for (const { plan, content } of prepared) {
+        for (const { sourceId, duplicateId } of plan.contentPairs) {
+          const storedContent = content.get(sourceId)
+          if (!storedContent) continue
+          setStaticBlockContent(doc.getXmlFragment(blockFragmentName(duplicateId)), storedContent)
         }
-        const children = parent.get('children') as Y.Array<Y.Map<unknown>>
-        children.push(prepared.map(({ node }) => node))
-      }, LAYOUT_MUTATION_ORIGIN)
-    } finally {
-      options.undoManager?.stopCapturing()
-    }
+      }
+      const children = parent.get('children') as Y.Array<Y.Map<unknown>>
+      children.push(prepared.map(({ node }) => node))
+    })
     return prepared.map(({ plan }) => plan.node.id)
   }
 
@@ -747,11 +751,17 @@ export function updateFrameProps(
   }, LAYOUT_MUTATION_ORIGIN)
 }
 
-export function updateCodeProps(doc: Y.Doc, id: string, patch: Partial<CodeBlockProps>) {
+export function updateCodeProps(
+  doc: Y.Doc,
+  id: string,
+  patch: Partial<CodeBlockProps>,
+  { addToHistory = true } = {},
+) {
   const root = ensureRootFrame(doc)
   const node = findNodeMap(root, id)
   if (!node || node.get('kind') !== 'code') return
-  doc.transact(() => {
+  doc.transact((transaction) => {
+    if (!addToHistory) transaction.meta.set('addToHistory', false)
     for (const [key, value] of Object.entries(patch)) {
       node.set(key, value)
     }
@@ -849,45 +859,54 @@ export function updateNodeSize(doc: Y.Doc, id: string, size: { width?: number | 
   }, LAYOUT_MUTATION_ORIGIN)
 }
 
-/** Explicit position, only meaningful while the node's parent frame has
- * childLayout: 'canvas' -- works on any node kind, mirrors updateNodeSize.
- * Partial: a resize-driven reposition only ever supplies the axis actually
- * being dragged (see ResizeHandlesProps.onResize), so the other axis's
- * stored value must be left untouched, not overwritten with a re-measured
- * value that could differ from it by a rounding pixel or two. */
-export function updateNodePosition(doc: Y.Doc, id: string, position: { x?: number; y?: number }) {
-  const root = ensureRootFrame(doc)
-  const node = findNodeMap(root, id)
-  if (!node) return
-  doc.transact(() => {
-    if (position.x !== undefined) node.set('x', position.x)
-    if (position.y !== undefined) node.set('y', position.y)
-  }, LAYOUT_MUTATION_ORIGIN)
+export interface LayerPositionUpdate extends PositionPatch {
+  id: string
 }
 
-/**
- * Commits the size and optional near-edge position from one resize gesture
- * in a single Yjs transaction. Besides producing one coherent collaborative
- * update, this makes one drag exactly one undoable layout operation.
- */
+/** Moves the affected layers together in one undo step. */
+export function updateNodePositions(doc: Y.Doc, undoManager: Y.UndoManager, positions: readonly LayerPositionUpdate[]) {
+  if (doc.isDestroyed) return
+  const root = getRootMap(doc)
+  const changes = positions.flatMap(({ id, x, y }) => {
+    const node = findNodeMap(root, id)
+    if (!node) return []
+    const nextX = x !== (node.get('x') ?? 0) ? x : undefined
+    const nextY = y !== (node.get('y') ?? 0) ? y : undefined
+    return nextX !== undefined || nextY !== undefined ? [{ node, x: nextX, y: nextY }] : []
+  })
+  if (changes.length === 0) return
+
+  transactInUndoStep(doc, undoManager, () => {
+    for (const { node, x, y } of changes) {
+      if (x !== undefined) node.set('x', x)
+      if (y !== undefined) node.set('y', y)
+    }
+  })
+}
+
+/** Saves size and position together when a resize moves an edge. */
 export function updateNodeGeometry(
   doc: Y.Doc,
+  undoManager: Y.UndoManager,
   id: string,
   size: SizePatch,
   position?: PositionPatch
 ) {
-  const root = ensureRootFrame(doc)
-  const node = findNodeMap(root, id)
+  if (doc.isDestroyed) return
+  const node = findNodeMap(getRootMap(doc), id)
   if (!node) return
-  doc.transact(() => {
-    if (size.width !== undefined) node.set('width', Math.max(MIN_NODE_SIZE, Math.round(size.width)))
-    if (size.height !== undefined) node.set('height', Math.max(MIN_NODE_SIZE, Math.round(size.height)))
-    if (id === ROOT_ID && (size.width !== undefined || size.height !== undefined)) {
-      node.set('canvasSizeMode', 'custom')
-    }
-    if (position?.x !== undefined) node.set('x', Math.max(0, Math.round(position.x)))
-    if (position?.y !== undefined) node.set('y', Math.max(0, Math.round(position.y)))
-  }, LAYOUT_MUTATION_ORIGIN)
+  const fields: Array<[string, number | string]> = []
+  if (size.width !== undefined) fields.push(['width', Math.max(MIN_NODE_SIZE, Math.round(size.width))])
+  if (size.height !== undefined) fields.push(['height', Math.max(MIN_NODE_SIZE, Math.round(size.height))])
+  if (id === ROOT_ID && fields.length > 0) fields.push(['canvasSizeMode', 'custom'])
+  if (position?.x !== undefined) fields.push(['x', Math.max(0, Math.round(position.x))])
+  if (position?.y !== undefined) fields.push(['y', Math.max(0, Math.round(position.y))])
+  const changes = fields.filter(([key, value]) => node.get(key) !== value)
+  if (changes.length === 0) return
+
+  transactInUndoStep(doc, undoManager, () => {
+    for (const [key, value] of changes) node.set(key, value)
+  })
 }
 
 /**

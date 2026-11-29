@@ -23,6 +23,96 @@ async function openFreshDocument(page: Page) {
   return id
 }
 
+test('Command-Z and the history buttons can undo the first edit on a blank page', async ({ page }) => {
+  await openFreshDocument(page)
+  const layers = page.getByRole('tree', { name: 'Document layers' }).getByRole('treeitem')
+  const history = page.getByRole('group', { name: 'Page history' })
+  const undo = history.getByRole('button', { name: 'Undo', exact: true })
+  const redo = history.getByRole('button', { name: 'Redo', exact: true })
+  await expect(layers).toHaveCount(1)
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeDisabled()
+
+  await page.getByRole('button', { name: 'Add nested frame', exact: true }).click()
+  await expect(layers).toHaveCount(2)
+  await expect(undo).toBeEnabled()
+  await page.keyboard.press('Meta+z')
+  await expect(layers).toHaveCount(1)
+  await expect(undo).toBeDisabled()
+
+  await redo.click()
+  await expect(layers).toHaveCount(2)
+  await expect(redo).toBeDisabled()
+  await undo.click()
+  await expect(layers).toHaveCount(1)
+  await expect(redo).toBeEnabled()
+})
+
+test('the history buttons undo and redo text while keeping the editor focused', async ({ page }) => {
+  await openFreshDocument(page)
+  await page.getByRole('button', { name: 'Add text block', exact: true }).click()
+  const textBlock = page.locator('.scripture-cached-canvas-page:not([hidden]) .scripture-text-editor')
+  await expect(textBlock).toBeFocused()
+  await page.keyboard.insertText('Original text')
+  await expect(page.getByRole('button', { name: 'Original text', exact: true })).toBeVisible()
+  await expect(page.locator('.scripture-save-status')).toHaveText('Saved')
+  await page.reload()
+
+  await page.getByRole('button', { name: 'Original text', exact: true }).click()
+  await page.keyboard.press('Enter')
+  await expect(textBlock).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText('Edited text')
+  await expect(textBlock).toHaveText('Edited text')
+
+  const history = page.getByRole('group', { name: 'Page history' })
+  const undo = history.getByRole('button', { name: 'Undo', exact: true })
+  const redo = history.getByRole('button', { name: 'Redo', exact: true })
+  await undo.click()
+  await expect(textBlock).toHaveText('Original text')
+  await expect(textBlock).toBeFocused()
+  await redo.click()
+  await expect(textBlock).toHaveText('Edited text')
+  await expect(textBlock).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(textBlock).toHaveText('Original text')
+})
+
+test('the history buttons restore a frame position after a drag or keyboard move', async ({ page }) => {
+  await openFreshDocument(page)
+  // Keep the edits within Yjs's capture interval regardless of browser speed.
+  await page.clock.setFixedTime(new Date())
+  await page.getByRole('button', { name: 'Add nested frame', exact: true }).click()
+
+  const frame = page.locator('.scripture-cached-canvas-page:not([hidden]) .scripture-frame:not(.scripture-card)')
+  const position = () => frame.evaluate((element) => ({ x: parseFloat(element.style.left), y: parseFloat(element.style.top) }))
+  const original = await position()
+  const nudged = { x: original.x + 10, y: original.y }
+  const history = page.getByRole('group', { name: 'Page history' })
+  const undo = history.getByRole('button', { name: 'Undo', exact: true })
+  const redo = history.getByRole('button', { name: 'Redo', exact: true })
+
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect.poll(position).toEqual(nudged)
+  await undo.click()
+  await expect.poll(position).toEqual(original)
+  await redo.click()
+  await expect.poll(position).toEqual(nudged)
+
+  const box = await frame.boundingBox()
+  if (!box) throw new Error('The frame is outside the canvas')
+  await page.mouse.move(box.x + 20, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 90, box.y + 55, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(position).not.toEqual(nudged)
+  const dragged = await position()
+  await undo.click()
+  await expect.poll(position).toEqual(nudged)
+  await redo.click()
+  await expect.poll(position).toEqual(dragged)
+})
+
 test('Pages panel adds, confirms, and cleans up a page', async ({ page }) => {
   await openFreshDocument(page)
   await page.getByRole('button', { name: 'Add page' }).click()

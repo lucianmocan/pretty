@@ -1,7 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { getYDoc } from '@/lib/yjs/doc-store'
+import { getUndoManager, getYDoc } from '@/lib/yjs/doc-store'
 import { ensureRootFrame, toPlainTree } from '@/lib/yjs/layout-store'
 import type { LayoutNode } from '@/lib/layout/types'
 
@@ -52,6 +52,8 @@ function createLayoutTreeStore(docId: string): LayoutTreeStore {
     loadPromise = entry.synced.then(() => {
       if (disposed) return
       root = ensureRootFrame(entry.doc)
+      // Track the first edit on blank pages after loading and creating the root.
+      getUndoManager(docId)
       snapshot = toPlainTree(entry.doc)
       beginObserving()
       notify()

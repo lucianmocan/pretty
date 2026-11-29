@@ -32,6 +32,7 @@ import {
   updateCodeProps,
   updateImageProps,
   type GutterClickMode,
+  type LayerPositionUpdate,
 } from '@/lib/yjs/layout-store'
 import {
   resolveThemeBackground,
@@ -63,10 +64,7 @@ interface FrameNodeProps {
   onRemove: (id: string) => void
   onReorder: (draggedId: string, targetId: string) => void
   onResizeNode: (id: string, size: SizePatch, position?: PositionPatch) => void
-  // Partial -- a resize-driven reposition only ever touches the axis
-  // actually being dragged (see ResizeHandlesProps.onResize); a move-drag
-  // always passes both.
-  onRepositionNode: (id: string, position: { x?: number; y?: number }) => void
+  onRepositionNodes: (positions: readonly LayerPositionUpdate[]) => void
   // The layout mode of THIS node's parent frame -- determines whether this
   // node flows via flex (default) or is absolutely positioned via its own
   // x/y. The root has no parent of its own, so this is irrelevant for it.
@@ -556,7 +554,7 @@ export function FrameNode({
   onRemove,
   onReorder,
   onResizeNode,
-  onRepositionNode,
+  onRepositionNodes,
   parentChildLayout,
   gutterClickMode,
   onGutterClick,
@@ -626,7 +624,9 @@ export function FrameNode({
         themeLineNumberForeground: resolvedLineNumberForeground,
       }),
     }
-    if (Object.keys(patch).length > 0) updateCodeProps(getYDoc(docId).doc, node.id, patch)
+    if (Object.keys(patch).length > 0) {
+      updateCodeProps(getYDoc(docId).doc, node.id, patch, { addToHistory: false })
+    }
   }, [
     docId,
     node.id,
@@ -646,7 +646,7 @@ export function FrameNode({
   // mid-drag (deleting this node, e.g. via Delete/Backspace, or switching
   // pages while still holding it) would otherwise leave the window-level
   // pointermove/pointerup listeners attached forever, later calling
-  // onRepositionNode against a stale node id/closure.
+  // onRepositionNodes against a stale node id/closure.
   const activeDragCleanupRef = useRef<(() => void) | null>(null)
   const activeMarqueeCleanupRef = useRef<(() => void) | null>(null)
   const { observe: observeGeometry } = useGeometryActions()
@@ -873,10 +873,8 @@ export function FrameNode({
     // is read straight off the DOM (same technique as `siblings` above) and
     // published to group-drag-store.ts, which every FrameNode subscribes to
     // -- see that file's doc comment for why this goes through a shared
-    // store rather than mutating each member's DOM style directly. Each
-    // member gets its own onRepositionNode call on release, which Yjs's
-    // UndoManager coalesces with the dragged node's own call into one undo
-    // step since they land in the same short burst.
+    // store rather than mutating each member's DOM style directly. All
+    // affected layers are saved together when the pointer is released.
     const groupMembers = isSelected && selectedIds.length > 1
       ? siblingEls.flatMap((sib) => {
           const id = sib.dataset.nodeId
@@ -955,12 +953,12 @@ export function FrameNode({
       setDragParentGeometry(null)
       if (snapped) {
         suppressNextClick()
-        onRepositionNode(node.id, { x: snapped.x, y: snapped.y })
         const dx = snapped.x - startX
         const dy = snapped.y - startY
-        for (const member of groupMembers) {
-          onRepositionNode(member.id, { x: member.startX + dx, y: member.startY + dy })
-        }
+        onRepositionNodes([
+          { id: node.id, x: snapped.x, y: snapped.y },
+          ...groupMembers.map(({ id, startX, startY }) => ({ id, x: startX + dx, y: startY + dy })),
+        ])
       }
       if (groupMembers.length > 0) setGroupDragOffsets(null)
     }
@@ -1134,7 +1132,7 @@ export function FrameNode({
     const maxY = Math.max(0, parentEl.clientHeight - height)
     const x = Math.min(Math.max(0, node.x ?? 0), maxX)
     const y = Math.min(Math.max(0, node.y ?? 0), maxY)
-    onRepositionNode(node.id, { x, y })
+    onRepositionNodes([{ id: node.id, x, y }])
   }
 
   function enterTextEditing(e: React.MouseEvent) {
@@ -1311,7 +1309,7 @@ export function FrameNode({
               onRemove={onRemove}
               onReorder={onReorder}
               onResizeNode={onResizeNode}
-              onRepositionNode={onRepositionNode}
+              onRepositionNodes={onRepositionNodes}
               parentChildLayout={childLayout}
               gutterClickMode={gutterClickMode}
               onGutterClick={onGutterClick}
