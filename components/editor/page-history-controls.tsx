@@ -44,16 +44,16 @@ export function PageHistoryControls({ undoManager, onUndo, onRedo }: PageHistory
 
   return (
     <div
-      className="flex items-center gap-0.5"
+      className="scripture-page-history-controls"
       role="group"
       aria-label="Page history"
       onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => event.stopPropagation()}
     >
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        className="gap-1.5 px-2 text-xs"
+        size="icon-xs"
         disabled={history !== 'undo' && history !== 'both'}
         aria-label="Undo"
         aria-keyshortcuts="Meta+Z Control+Z"
@@ -61,13 +61,11 @@ export function PageHistoryControls({ undoManager, onUndo, onRedo }: PageHistory
         onClick={onUndo}
       >
         <Undo2 aria-hidden="true" />
-        <span className="hidden sm:inline">Undo</span>
       </Button>
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        className="gap-1.5 px-2 text-xs"
+        size="icon-xs"
         disabled={history !== 'redo' && history !== 'both'}
         aria-label="Redo"
         aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z"
@@ -75,7 +73,6 @@ export function PageHistoryControls({ undoManager, onUndo, onRedo }: PageHistory
         onClick={onRedo}
       >
         <Redo2 aria-hidden="true" />
-        <span className="hidden sm:inline">Redo</span>
       </Button>
     </div>
   )

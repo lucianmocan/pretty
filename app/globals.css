@@ -439,10 +439,10 @@ html[data-scripture-reduced-motion='true'] *::after {
   transform-origin: top left;
 }
 
-.scripture-zoom-controls {
+.scripture-zoom-controls,
+.scripture-page-history-controls {
   position: absolute;
   right: 1rem;
-  bottom: 1rem;
   z-index: 30;
   display: flex;
   align-items: center;
@@ -452,6 +452,14 @@ html[data-scripture-reduced-motion='true'] *::after {
   border: 1px solid var(--border);
   background: var(--popover);
   box-shadow: var(--shadow-md);
+}
+
+.scripture-zoom-controls {
+  bottom: 1rem;
+}
+
+.scripture-page-history-controls {
+  top: 1rem;
 }
 
 .scripture-zoom-percent {

@@ -1511,13 +1511,7 @@ export default function DocumentEditorPage() {
           docName={docName ?? ''}
           onRename={handleRename}
           saveState={saveState}
-        >
-          <PageHistoryControls
-            undoManager={undoManager}
-            onUndo={() => handlePageHistory('undo')}
-            onRedo={() => handlePageHistory('redo')}
-          />
-        </AppMenubar>
+        />
 
         <Dialog open={showStarterPicker} onOpenChange={handleStarterPickerChange}>
           <DialogContent className="sm:max-w-lg">
@@ -1644,6 +1638,11 @@ export default function DocumentEditorPage() {
                     pageId={activePageId}
                     variant={activePreviewVariant}
                     visible={!tree || naturalSize === null}
+                  />
+                  <PageHistoryControls
+                    undoManager={undoManager}
+                    onUndo={() => handlePageHistory('undo')}
+                    onRedo={() => handlePageHistory('redo')}
                   />
                   <ZoomControls
                     zoom={zoom}
