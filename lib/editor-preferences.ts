@@ -34,7 +34,7 @@ export function nextLineIndent(textBeforeCaret: string, tabSize: number): string
   return leading + (opensBlock ? ' '.repeat(normalizeTabSize(tabSize)) : '')
 }
 
-export interface IndentEdit {
+interface IndentEdit {
   from: number
   to: number
   text: string
@@ -73,7 +73,7 @@ export function selectedLineIndentEdits(
   }).filter((edit) => edit.from !== edit.to || edit.text.length > 0)
 }
 
-export function getTabSize(): number {
+function getTabSize(): number {
   if (typeof window === 'undefined') return DEFAULT_TAB_SIZE
   return normalizeTabSize(window.localStorage.getItem(TAB_SIZE_KEY))
 }
@@ -84,7 +84,7 @@ export function setTabSize(value: number) {
   window.dispatchEvent(new Event(EDITOR_PREFERENCE_EVENT))
 }
 
-export function getAutoIndent(): boolean {
+function getAutoIndent(): boolean {
   if (typeof window === 'undefined') return true
   return window.localStorage.getItem(AUTO_INDENT_KEY) !== 'false'
 }
