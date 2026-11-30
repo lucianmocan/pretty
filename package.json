@@ -14,7 +14,6 @@
   "dependencies": {
     "@imgly/background-removal": "^1.7.0",
     "@tiptap/core": "^3.35.1",
-    "@tiptap/extension-bubble-menu": "^3.35.1",
     "@tiptap/extension-collaboration": "^3.35.1",
     "@tiptap/extension-list": "^3.35.1",
     "@tiptap/pm": "^3.35.1",
