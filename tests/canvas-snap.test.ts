@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { snapPosition, snapResize } from '../lib/layout/canvas-snap.ts'
+import { snapPosition, snapResize } from '@/lib/layout/canvas-snap.ts'
 
 test('chooses the nearest sibling alignment instead of the last nearby match', () => {
   const result = snapPosition(

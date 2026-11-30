@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as Y from 'yjs'
-import { deletePageResources } from '../lib/documents/delete-resources.ts'
-import { withImageStorageLock } from '../lib/images/image-storage-lock.ts'
-import { collectByKind } from '../lib/layout/tree-utils.ts'
-import { blockFragmentName } from '../lib/yjs/doc-store.ts'
+import { deletePageResources } from '@/lib/documents/delete-resources.ts'
+import { withImageStorageLock } from '@/lib/images/image-storage-lock.ts'
+import { collectByKind } from '@/lib/layout/tree-utils.ts'
+import { blockFragmentName } from '@/lib/yjs/doc-store.ts'
 import {
   copyNodesToClipboard, pageImageSources, pasteClipboard, removeNode, ROOT_ID, seedRootFrame, toPlainTree,
-} from '../lib/yjs/layout-store.ts'
-import { setStaticBlockPlainText, staticBlockText } from '../lib/tiptap/static-block-document.ts'
+} from '@/lib/yjs/layout-store.ts'
+import { setStaticBlockPlainText, staticBlockText } from '@/lib/tiptap/static-block-document.ts'
 
 test('a pasted frame keeps its assets and text after the source page is deleted', async (t) => {
   const source = new Y.Doc()

@@ -9,7 +9,7 @@ import {
   normalizeExportQuality,
   normalizeMotionPreference,
   normalizeUiDensity,
-} from '../lib/app-preferences.ts'
+} from '@/lib/app-preferences.ts'
 
 test('normalizes appearance preferences', () => {
   assert.equal(normalizeAppTheme('system'), 'system')

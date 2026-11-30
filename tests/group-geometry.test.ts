@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { computeGroupBounds } from '../lib/layout/group-geometry.ts'
+import { computeGroupBounds } from '@/lib/layout/group-geometry.ts'
 
 test('measured grouping creates tight bounds around auto-sized children', () => {
   const bounds = computeGroupBounds(['a', 'b'], {

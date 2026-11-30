@@ -9,7 +9,7 @@ const STORE_NAME = 'images'
 // References stored on a node's `src` look like `local:{uuid}` -- this
 // prefix is what distinguishes a local reference from (historically) a
 // server-hosted URL, and lets every caller detect/parse it the same way.
-export const LOCAL_IMAGE_PREFIX = 'local:'
+const LOCAL_IMAGE_PREFIX = 'local:'
 
 export function toLocalImageSrc(id: string): string {
   return `${LOCAL_IMAGE_PREFIX}${id}`

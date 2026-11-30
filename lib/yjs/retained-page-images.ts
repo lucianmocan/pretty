@@ -1,5 +1,5 @@
 import type * as Y from 'yjs'
-import { parseLocalImageSrc } from '../images/local-store.ts'
+import { parseLocalImageSrc } from '@/lib/images/local-store.ts'
 
 const RETAINED_PAGE_IMAGES = 'retained-page-images'
 

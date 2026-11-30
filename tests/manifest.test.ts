@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { deletePageResources } from '../lib/documents/delete-resources.ts'
+import { deletePageResources } from '@/lib/documents/delete-resources.ts'
 import {
   addPage,
   createDocument,
@@ -13,9 +13,9 @@ import {
   removePage,
   renameDocument,
   reorderPages,
-} from '../lib/documents/manifest.ts'
-import { processPendingPageDeletions } from '../lib/documents/pending-page-deletions.ts'
-import { withCopiedImageSources } from '../lib/images/copy-sources.ts'
+} from '@/lib/documents/manifest.ts'
+import { processPendingPageDeletions } from '@/lib/documents/pending-page-deletions.ts'
+import { withCopiedImageSources } from '@/lib/images/copy-sources.ts'
 
 function setGlobal(t: TestContext, name: string, value: unknown) {
   const original = Object.getOwnPropertyDescriptor(globalThis, name)

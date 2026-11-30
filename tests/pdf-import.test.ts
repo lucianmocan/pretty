@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PDFDocument } from 'pdf-lib'
-import { pdfThumbnailScale, validatePdfBatch, validatePdfPageCount } from '../lib/pdf/import-limits.ts'
-import { PdfDocument } from '../lib/pdf/mupdf-client.ts'
+import { pdfThumbnailScale, validatePdfBatch, validatePdfPageCount } from '@/lib/pdf/import-limits.ts'
+import { PdfDocument } from '@/lib/pdf/mupdf-client.ts'
 
 const MIB = 1024 * 1024
 

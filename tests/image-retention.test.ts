@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as Y from 'yjs'
-import { deletePageResources } from '../lib/documents/delete-resources.ts'
-import { findNode } from '../lib/layout/tree-utils.ts'
-import { LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
+import { deletePageResources } from '@/lib/documents/delete-resources.ts'
+import { findNode } from '@/lib/layout/tree-utils.ts'
+import { LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
 import {
   copyNodesToClipboard,
   pageImageSources,
@@ -13,7 +13,7 @@ import {
   seedRootFrame,
   toPlainTree,
   updateImageProps,
-} from '../lib/yjs/layout-store.ts'
+} from '@/lib/yjs/layout-store.ts'
 
 test('deleted image bytes survive undo and redo after the notice expires', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })

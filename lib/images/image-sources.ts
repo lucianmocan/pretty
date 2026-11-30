@@ -1,5 +1,5 @@
-import { collectByKind } from '../layout/tree-utils.ts'
-import type { LayoutNode } from '../layout/types'
+import { collectByKind } from '@/lib/layout/tree-utils.ts'
+import type { LayoutNode } from '@/lib/layout/types'
 import { parseLocalImageSrc } from './local-store.ts'
 
 export function collectLocalImageSources(

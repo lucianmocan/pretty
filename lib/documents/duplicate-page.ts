@@ -2,11 +2,11 @@
 
 import * as Y from 'yjs'
 import { insertDuplicatedPage } from './manifest.ts'
-import { collectByKind } from '../layout/tree-utils.ts'
-import { withCopiedImageSources, type ImageCopyDependencies } from '../images/copy-sources.ts'
-import { deleteYDoc, getYDoc, LAYOUT_MUTATION_ORIGIN } from '../yjs/doc-store.ts'
-import { ensureRootFrame, toPlainTree, updateImageProps } from '../yjs/layout-store.ts'
-import { clearRetainedPageImages } from '../yjs/retained-page-images.ts'
+import { collectByKind } from '@/lib/layout/tree-utils.ts'
+import { withCopiedImageSources, type ImageCopyDependencies } from '@/lib/images/copy-sources.ts'
+import { deleteYDoc, getYDoc, LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
+import { ensureRootFrame, toPlainTree, updateImageProps } from '@/lib/yjs/layout-store.ts'
+import { clearRetainedPageImages } from '@/lib/yjs/retained-page-images.ts'
 
 interface PageDuplicationDependencies {
   loadPage: (pageId: string) => Promise<Y.Doc>

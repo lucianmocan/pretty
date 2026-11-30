@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
-import { ROOT_ID, toPlainTree, updateNodeLabel } from '../lib/yjs/layout-store.ts'
-import { createLayoutTreeCache } from '../lib/yjs/layout-tree-cache.ts'
+import { ROOT_ID, toPlainTree, updateNodeLabel } from '@/lib/yjs/layout-store.ts'
+import { createLayoutTreeCache } from '@/lib/yjs/layout-tree-cache.ts'
 
 function createPage(t: TestContext) {
   const doc = new Y.Doc()

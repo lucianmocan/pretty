@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createManifestRepository } from '../lib/documents/manifest-repository.ts'
+import { createManifestRepository } from '@/lib/documents/manifest-repository.ts'
 
 test('reads legacy page IDs without writing and saves the normalized records on the next edit', async () => {
   const original = [

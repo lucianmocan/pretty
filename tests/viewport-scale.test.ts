@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateViewportScale } from '../lib/viewport-scale.ts'
+import { calculateViewportScale } from '@/lib/viewport-scale.ts'
 
 test('keeps ordinary viewports at the authored UI scale', () => {
   assert.equal(calculateViewportScale(1440, 960), 1)

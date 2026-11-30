@@ -1,5 +1,5 @@
-import { DEFAULT_THEME, THEME_PREVIEWS } from '../presets.ts'
-import { buildShikiTheme, type CustomSyntaxTheme } from '../shiki/custom-theme.ts'
+import { DEFAULT_THEME, THEME_PREVIEWS } from '@/lib/presets.ts'
+import { buildShikiTheme, type CustomSyntaxTheme } from '@/lib/shiki/custom-theme.ts'
 
 const STORAGE_KEY = 'scripture:custom-syntax-themes'
 

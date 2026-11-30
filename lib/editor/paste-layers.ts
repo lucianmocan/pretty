@@ -1,6 +1,6 @@
 import type { Doc, UndoManager } from 'yjs'
-import { findNode, findParent } from '../layout/tree-utils.ts'
-import { pasteClipboard, toPlainTree, type ClipboardPasteOptions } from '../yjs/layout-store.ts'
+import { findNode, findParent } from '@/lib/layout/tree-utils.ts'
+import { pasteClipboard, toPlainTree, type ClipboardPasteOptions } from '@/lib/yjs/layout-store.ts'
 
 export async function pasteLayers(
   doc: Doc,

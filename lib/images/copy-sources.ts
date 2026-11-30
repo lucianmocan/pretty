@@ -1,4 +1,4 @@
-import type { LayoutNode } from '../layout/types'
+import type { LayoutNode } from '@/lib/layout/types'
 import { readUploadedImage } from './client.ts'
 import { collectLocalImageSources } from './image-sources.ts'
 import { withStagedImages, type ImageWriteStorage } from './staged-images.ts'

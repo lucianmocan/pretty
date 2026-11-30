@@ -41,7 +41,7 @@ import {
 import type { TextFontSource } from '@/lib/layout/types'
 import { runSelectionFormattingCommand } from '@/lib/tiptap/selection-formatting'
 
-export const COLOR_PRESETS = [
+const COLOR_PRESETS = [
   '#111827', '#6b7280', '#d1d5db', '#ffffff',
   '#ef4444', '#f97316', '#eab308', '#22c55e',
   '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899',
@@ -286,7 +286,7 @@ export function ColorPicker({
   )
 }
 
-export function LinkPicker({ editor, href }: { editor: Editor; href: string }) {
+function LinkPicker({ editor, href }: { editor: Editor; href: string }) {
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState(href)
 

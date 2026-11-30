@@ -5,7 +5,7 @@ import {
   peekPagePreview,
   savePagePreview,
   type PagePreviewSnapshot,
-} from '../lib/documents/preview.ts'
+} from '@/lib/documents/preview.ts'
 
 function preview(pageId: string, variant = 'default'): PagePreviewSnapshot {
   return {

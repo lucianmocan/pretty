@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as Y from 'yjs'
-import { deletePageResources } from '../lib/documents/delete-resources.ts'
-import { collectLocalImageSources } from '../lib/images/image-sources.ts'
-import { pageImageSources, removeNode, seedRootFrame } from '../lib/yjs/layout-store.ts'
+import { deletePageResources } from '@/lib/documents/delete-resources.ts'
+import { collectLocalImageSources } from '@/lib/images/image-sources.ts'
+import { pageImageSources, removeNode, seedRootFrame } from '@/lib/yjs/layout-store.ts'
 
 test('page cleanup removes unique images before local IndexedDB', async () => {
   const calls: string[] = []

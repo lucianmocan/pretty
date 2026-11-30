@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateCanvasCentering } from '../lib/layout/canvas-centering.ts'
+import { calculateCanvasCentering } from '@/lib/layout/canvas-centering.ts'
 
 test('fitting canvases use zero-offset safe centering', () => {
   assert.deepEqual(calculateCanvasCentering({

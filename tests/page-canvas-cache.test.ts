@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { removePageCanvas, retainPageCanvas } from '../lib/page-canvas-cache.ts'
+import { removePageCanvas, retainPageCanvas } from '@/lib/page-canvas-cache.ts'
 
 test('page canvas cache retains three most recently visited pages', () => {
   let pages: string[] = []

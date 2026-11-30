@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ChainedCommands, Editor } from '@tiptap/core'
-import { runSelectionFormattingCommand } from '../lib/tiptap/selection-formatting.ts'
+import { runSelectionFormattingCommand } from '@/lib/tiptap/selection-formatting.ts'
 
 function editorDouble(empty: boolean, from = 7) {
   const calls: string[] = []

@@ -5,7 +5,7 @@ import {
   croppedImageFrameSize,
   imageSourceDimensions,
   normalizeImageCrop,
-} from '../lib/layout/image-crop.ts'
+} from '@/lib/layout/image-crop.ts'
 
 test('normalizes invalid persisted crop coordinates before rendering', () => {
   assert.deepEqual(

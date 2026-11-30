@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
-import { deletePageResources } from '../lib/documents/delete-resources.ts'
-import { replaceImageSource } from '../lib/editor/replace-image-source.ts'
-import { findNode } from '../lib/layout/tree-utils.ts'
-import { LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
-import { pageImageSources, seedRootFrame, toPlainTree, updateImageProps, updateNodeLabel } from '../lib/yjs/layout-store.ts'
-import { retainedPageImageSources } from '../lib/yjs/retained-page-images.ts'
+import { deletePageResources } from '@/lib/documents/delete-resources.ts'
+import { replaceImageSource } from '@/lib/editor/replace-image-source.ts'
+import { findNode } from '@/lib/layout/tree-utils.ts'
+import { LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
+import { pageImageSources, seedRootFrame, toPlainTree, updateImageProps, updateNodeLabel } from '@/lib/yjs/layout-store.ts'
+import { retainedPageImageSources } from '@/lib/yjs/retained-page-images.ts'
 
 const blob = new Blob(['new pixels'])
 

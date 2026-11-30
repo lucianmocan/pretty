@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resizeGeometry } from '../lib/layout/resize-geometry.ts'
+import { resizeGeometry } from '@/lib/layout/resize-geometry.ts'
 
 test('east resize changes width without freezing auto height', () => {
   assert.deepEqual(

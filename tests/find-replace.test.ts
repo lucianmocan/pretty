@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findMatchesInEditor } from '../lib/tiptap/find-replace.ts'
+import { findMatchesInEditor } from '@/lib/tiptap/find-replace.ts'
 import type { Editor } from '@tiptap/react'
 
 function mockEditor(nodes: Array<{ text: string; pos: number }>): Editor {

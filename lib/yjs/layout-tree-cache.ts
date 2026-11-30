@@ -1,6 +1,6 @@
 import { getUndoManager, getYDoc, type DocEntry } from './doc-store.ts'
 import { ensureRootFrame, toPlainTree } from './layout-store.ts'
-import type { LayoutNode } from '../layout/types'
+import type { LayoutNode } from '@/lib/layout/types'
 
 type LayoutRoot = ReturnType<typeof ensureRootFrame>
 

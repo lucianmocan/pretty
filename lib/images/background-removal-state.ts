@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 
-export type BackgroundRemovalStatus = 'running' | 'success' | 'error'
+type BackgroundRemovalStatus = 'running' | 'success' | 'error'
 
 export interface BackgroundRemovalState {
   nodeId: string

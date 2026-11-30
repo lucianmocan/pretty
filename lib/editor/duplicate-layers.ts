@@ -1,6 +1,6 @@
 import type { Doc, UndoManager } from 'yjs'
-import { selectedSubtrees } from '../layout/tree-utils.ts'
-import { duplicateNodes, toPlainTree } from '../yjs/layout-store.ts'
+import { selectedSubtrees } from '@/lib/layout/tree-utils.ts'
+import { duplicateNodes, toPlainTree } from '@/lib/yjs/layout-store.ts'
 
 export function duplicateLayers(doc: Doc, undoManager: UndoManager, selectedIds: readonly string[]): string[] {
   if (doc.isDestroyed || selectedIds.length === 0) return []

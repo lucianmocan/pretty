@@ -1,7 +1,7 @@
 import * as Y from 'yjs'
 import type { JSONContent } from '@tiptap/core'
 import { blockFragmentName, LAYOUT_MAP, LAYOUT_MUTATION_ORIGIN } from './doc-store.ts'
-import { staticBlockJSON, setStaticBlockContent } from '../tiptap/static-block-document.ts'
+import { staticBlockJSON, setStaticBlockContent } from '@/lib/tiptap/static-block-document.ts'
 import {
   DEFAULT_FRAME_PROPS,
   DEFAULT_ROOT_FRAME_PROPS,
@@ -16,24 +16,24 @@ import {
   type ImageBlockProps,
   type LayoutNode,
   type CalloutAnnotation,
-} from '../layout/types.ts'
-import { toggleLine } from '../layout/line-ranges.ts'
-import { MIN_NODE_SIZE, type PositionPatch, type SizePatch } from '../layout/resize-geometry.ts'
-import { planNodeDuplicate } from '../layout/duplicate-node.ts'
+} from '@/lib/layout/types.ts'
+import { toggleLine } from '@/lib/layout/line-ranges.ts'
+import { MIN_NODE_SIZE, type PositionPatch, type SizePatch } from '@/lib/layout/resize-geometry.ts'
+import { planNodeDuplicate } from '@/lib/layout/duplicate-node.ts'
 import type { FrameOffset, NodeGeometry } from '@/lib/layout/geometry'
-import { computeGroupBounds } from '../layout/group-geometry.ts'
-import { planFlexToCanvasPositions } from '../layout/layout-transition.ts'
-import { collectByKind } from '../layout/tree-utils.ts'
-import { withCopiedImageSources } from '../images/copy-sources.ts'
-import { collectLocalImageSources } from '../images/image-sources.ts'
-import { readUploadedImage } from '../images/client.ts'
-import { withImageStorageLock } from '../images/image-storage-lock.ts'
-import type { ImageWriteStorage } from '../images/staged-images.ts'
+import { computeGroupBounds } from '@/lib/layout/group-geometry.ts'
+import { planFlexToCanvasPositions } from '@/lib/layout/layout-transition.ts'
+import { collectByKind } from '@/lib/layout/tree-utils.ts'
+import { withCopiedImageSources } from '@/lib/images/copy-sources.ts'
+import { collectLocalImageSources } from '@/lib/images/image-sources.ts'
+import { readUploadedImage } from '@/lib/images/client.ts'
+import { withImageStorageLock } from '@/lib/images/image-storage-lock.ts'
+import type { ImageWriteStorage } from '@/lib/images/staged-images.ts'
 import { retainPageImages, retainedPageImageSources } from './retained-page-images.ts'
 import {
   resolveThemeBackground,
   resolveThemeLineNumberForeground,
-} from '../presets/custom-syntax-themes.ts'
+} from '@/lib/presets/custom-syntax-themes.ts'
 
 export const ROOT_ID = 'root'
 

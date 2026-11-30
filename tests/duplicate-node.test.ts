@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { planNodeDuplicate } from '../lib/layout/duplicate-node.ts'
-import type { LayoutNode } from '../lib/layout/types.ts'
+import { planNodeDuplicate } from '@/lib/layout/duplicate-node.ts'
+import type { LayoutNode } from '@/lib/layout/types.ts'
 
 function sequentialIds() {
   let next = 0

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { planFlexToCanvasPositions } from '../lib/layout/layout-transition.ts'
+import { planFlexToCanvasPositions } from '@/lib/layout/layout-transition.ts'
 
 test('flex to canvas preserves measured child positions', () => {
   const positions = planFlexToCanvasPositions(

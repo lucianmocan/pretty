@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { rankLanguageSearch } from '../lib/language-search.ts'
+import { rankLanguageSearch } from '@/lib/language-search.ts'
 
 test('an exact canonical language outranks a longer prefix match', () => {
   const c = rankLanguageSearch('c', 'C', undefined, 'c')

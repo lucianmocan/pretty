@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { embedSystemFontFaces, groupSystemFontFamilies } from '../lib/system-fonts.ts'
+import { embedSystemFontFaces, groupSystemFontFamilies } from '@/lib/system-fonts.ts'
 
 test('groups device font faces by family and sorts families and styles', () => {
   const grouped = groupSystemFontFamilies([

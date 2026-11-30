@@ -4,13 +4,13 @@ import type { JSONContent } from '@tiptap/core'
 import { renderToReactElement } from '@tiptap/static-renderer'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as Y from 'yjs'
-import { baseExtensions } from '../lib/tiptap/extensions.ts'
-import { setStaticBlockContent, staticBlockJSON } from '../lib/tiptap/static-block-document.ts'
+import { baseExtensions } from '@/lib/tiptap/extensions.ts'
+import { setStaticBlockContent, staticBlockJSON } from '@/lib/tiptap/static-block-document.ts'
 import {
   googleFontsInDocument,
   googleFontsStylesheetUrl,
   textFontFamilyCss,
-} from '../lib/google-fonts.ts'
+} from '@/lib/google-fonts.ts'
 
 const richDocument: JSONContent = {
   type: 'doc',

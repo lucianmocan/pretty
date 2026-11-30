@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
-import type { NodeGeometry } from '../lib/layout/geometry.ts'
-import { findNode } from '../lib/layout/tree-utils.ts'
-import type { LayoutNode } from '../lib/layout/types'
-import { setStaticBlockContent, staticBlockJSON } from '../lib/tiptap/static-block-document.ts'
-import { blockFragmentName, LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
+import type { NodeGeometry } from '@/lib/layout/geometry.ts'
+import { findNode } from '@/lib/layout/tree-utils.ts'
+import type { LayoutNode } from '@/lib/layout/types'
+import { setStaticBlockContent, staticBlockJSON } from '@/lib/tiptap/static-block-document.ts'
+import { blockFragmentName, LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
 import {
   groupNodes, ROOT_ID, seedRootFrame, toPlainTree, ungroupNode, updateNodeGeometry, updateNodeLabel, updateNodePositions,
-} from '../lib/yjs/layout-store.ts'
+} from '@/lib/yjs/layout-store.ts'
 
 function createPage(t: TestContext, children: LayoutNode[]) {
   const doc = new Y.Doc()

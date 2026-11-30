@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { imageEffectStyles, normalizeImageEffects } from '../lib/layout/image-effects.ts'
+import { imageEffectStyles, normalizeImageEffects } from '@/lib/layout/image-effects.ts'
 
 test('image adjustments default to a visually neutral state', () => {
   assert.deepEqual(normalizeImageEffects({}), {

@@ -3,8 +3,8 @@ import test from 'node:test'
 import {
   contentOverflowStyle,
   frameInnerStyle,
-} from '../lib/layout/frame-style.ts'
-import type { LayoutNode } from '../lib/layout/types.ts'
+} from '@/lib/layout/frame-style.ts'
+import type { LayoutNode } from '@/lib/layout/types.ts'
 
 function node(overrides: Partial<LayoutNode> = {}): LayoutNode {
   return { id: 'node', kind: 'text', ...overrides }

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
-import { importImage, importImages } from '../lib/editor/import-image.ts'
-import { findNode } from '../lib/layout/tree-utils.ts'
-import type { LayoutNode } from '../lib/layout/types.ts'
-import { LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
-import { pageImageSources, removeNode, ROOT_ID, seedRootFrame, toPlainTree, updateNodeLabel } from '../lib/yjs/layout-store.ts'
+import { importImage, importImages } from '@/lib/editor/import-image.ts'
+import { findNode } from '@/lib/layout/tree-utils.ts'
+import type { LayoutNode } from '@/lib/layout/types.ts'
+import { LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
+import { pageImageSources, removeNode, ROOT_ID, seedRootFrame, toPlainTree, updateNodeLabel } from '@/lib/yjs/layout-store.ts'
 
 const file = new File(['pixels'], 'Photo.png', { type: 'image/png' })
 const renderedPages = [

@@ -1,10 +1,10 @@
 import type { Doc, UndoManager } from 'yjs'
-import { baseFileName } from '../images/client.ts'
-import { withStagedImages, type ImageWriteStorage } from '../images/staged-images.ts'
-import { findNode, findParent } from '../layout/tree-utils.ts'
-import { LAYOUT_MUTATION_ORIGIN } from '../yjs/doc-store.ts'
-import { addImageBlock, toPlainTree, updateImageProps } from '../yjs/layout-store.ts'
-import { retainPageImages } from '../yjs/retained-page-images.ts'
+import { baseFileName } from '@/lib/images/client.ts'
+import { withStagedImages, type ImageWriteStorage } from '@/lib/images/staged-images.ts'
+import { findNode, findParent } from '@/lib/layout/tree-utils.ts'
+import { LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
+import { addImageBlock, toPlainTree, updateImageProps } from '@/lib/yjs/layout-store.ts'
+import { retainPageImages } from '@/lib/yjs/retained-page-images.ts'
 
 export interface ImageImportDestination {
   id: string

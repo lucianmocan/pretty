@@ -1,6 +1,6 @@
 import type { Doc, UndoManager } from 'yjs'
-import { selectedSubtrees } from '../layout/tree-utils.ts'
-import { removeNodes, toPlainTree } from '../yjs/layout-store.ts'
+import { selectedSubtrees } from '@/lib/layout/tree-utils.ts'
+import { removeNodes, toPlainTree } from '@/lib/yjs/layout-store.ts'
 
 interface DeleteSelectionResult {
   deletedIds: string[]

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
-import { deletePageResources } from '../lib/documents/delete-resources.ts'
-import { duplicatePage } from '../lib/documents/duplicate-page.ts'
-import { withImageStorageLock } from '../lib/images/image-storage-lock.ts'
-import { findNode } from '../lib/layout/tree-utils.ts'
-import type { LayoutNode } from '../lib/layout/types.ts'
-import { setStaticBlockPlainText, staticBlockText } from '../lib/tiptap/static-block-document.ts'
-import { blockFragmentName } from '../lib/yjs/doc-store.ts'
-import { pageImageSources, seedRootFrame, toPlainTree, updateImageProps } from '../lib/yjs/layout-store.ts'
+import { deletePageResources } from '@/lib/documents/delete-resources.ts'
+import { duplicatePage } from '@/lib/documents/duplicate-page.ts'
+import { withImageStorageLock } from '@/lib/images/image-storage-lock.ts'
+import { findNode } from '@/lib/layout/tree-utils.ts'
+import type { LayoutNode } from '@/lib/layout/types.ts'
+import { setStaticBlockPlainText, staticBlockText } from '@/lib/tiptap/static-block-document.ts'
+import { blockFragmentName } from '@/lib/yjs/doc-store.ts'
+import { pageImageSources, seedRootFrame, toPlainTree, updateImageProps } from '@/lib/yjs/layout-store.ts'
 
 function createPage(t: TestContext, children: LayoutNode[] = []) {
   const doc = new Y.Doc()

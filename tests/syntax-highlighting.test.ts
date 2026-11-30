@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import type { PlainToken } from '../lib/shiki/token-types.ts'
-import { syntaxMarkRanges } from '../lib/tiptap/syntax-highlighting.ts'
+import type { PlainToken } from '@/lib/shiki/token-types.ts'
+import { syntaxMarkRanges } from '@/lib/tiptap/syntax-highlighting.ts'
 import {
   plainTextFromDocument,
   withSyntaxRanges,
-} from '../lib/tiptap/syntax-document.ts'
-import { syntaxStyleRanges } from '../lib/shiki/token-ranges.ts'
-import { codeLineFontSizes } from '../lib/tiptap/line-font-sizes.ts'
+} from '@/lib/tiptap/syntax-document.ts'
+import { syntaxStyleRanges } from '@/lib/shiki/token-ranges.ts'
+import { codeLineFontSizes } from '@/lib/tiptap/line-font-sizes.ts'
 
 const token = (
   content: string,

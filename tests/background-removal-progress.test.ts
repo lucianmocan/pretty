@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { friendlyBackgroundProgress } from '../lib/images/background-removal-progress.ts'
+import { friendlyBackgroundProgress } from '@/lib/images/background-removal-progress.ts'
 
 test('turns library callback keys into friendly phases', () => {
   const progress = friendlyBackgroundProgress('compute:inference', 1, 2)

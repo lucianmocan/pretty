@@ -6,7 +6,7 @@ import {
   nextLineIndent,
   normalizeTabSize,
   selectedLineIndentEdits,
-} from '../lib/editor-preferences.ts'
+} from '@/lib/editor-preferences.ts'
 
 test('accepts preset and custom editor tab sizes', () => {
   assert.equal(normalizeTabSize(1), 1)

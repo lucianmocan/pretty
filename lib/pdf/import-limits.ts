@@ -1,6 +1,6 @@
 const MIB = 1024 * 1024
 
-export const MAX_PDF_PAGES = 300
+const MAX_PDF_PAGES = 300
 export const MAX_PDF_SVG_BYTES = 8 * MIB
 export const MAX_PDF_INSERT_BYTES = 64 * MIB
 

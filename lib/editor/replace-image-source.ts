@@ -1,7 +1,7 @@
 import type { Doc, UndoManager } from 'yjs'
-import { withStagedImages, type ImageWriteStorage } from '../images/staged-images.ts'
-import { findNode } from '../layout/tree-utils.ts'
-import { toPlainTree, updateImageProps } from '../yjs/layout-store.ts'
+import { withStagedImages, type ImageWriteStorage } from '@/lib/images/staged-images.ts'
+import { findNode } from '@/lib/layout/tree-utils.ts'
+import { toPlainTree, updateImageProps } from '@/lib/yjs/layout-store.ts'
 
 interface ImageReplacement {
   nodeId: string

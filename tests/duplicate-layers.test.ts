@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
-import { duplicateLayers } from '../lib/editor/duplicate-layers.ts'
-import { findNode } from '../lib/layout/tree-utils.ts'
-import type { LayoutNode } from '../lib/layout/types.ts'
-import { setStaticBlockContent, setStaticBlockPlainText, staticBlockJSON } from '../lib/tiptap/static-block-document.ts'
-import { blockFragmentName, LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
-import { ROOT_ID, seedRootFrame, toPlainTree, updateNodeLabel } from '../lib/yjs/layout-store.ts'
-import { retainedPageImageSources } from '../lib/yjs/retained-page-images.ts'
+import { duplicateLayers } from '@/lib/editor/duplicate-layers.ts'
+import { findNode } from '@/lib/layout/tree-utils.ts'
+import type { LayoutNode } from '@/lib/layout/types.ts'
+import { setStaticBlockContent, setStaticBlockPlainText, staticBlockJSON } from '@/lib/tiptap/static-block-document.ts'
+import { blockFragmentName, LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
+import { ROOT_ID, seedRootFrame, toPlainTree, updateNodeLabel } from '@/lib/yjs/layout-store.ts'
+import { retainedPageImageSources } from '@/lib/yjs/retained-page-images.ts'
 
 function createPage(t: TestContext, children: LayoutNode[]) {
   const doc = new Y.Doc()

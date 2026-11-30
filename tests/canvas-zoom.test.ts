@@ -4,7 +4,7 @@ import {
   MIN_CANVAS_ZOOM,
   clampCanvasZoom,
   formatCanvasZoom,
-} from '../lib/layout/canvas-zoom.ts'
+} from '@/lib/layout/canvas-zoom.ts'
 
 test('keeps the tiny positive zoom needed to fit an extremely large frame', () => {
   const requiredZoom = 800 / 100_000_000

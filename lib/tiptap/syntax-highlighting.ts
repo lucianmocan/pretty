@@ -1,5 +1,5 @@
 import type { PlainToken } from '@/lib/shiki/token-types'
-import { syntaxStyleRanges } from '../shiki/token-ranges.ts'
+import { syntaxStyleRanges } from '@/lib/shiki/token-ranges.ts'
 
 export interface SyntaxMarkRange {
   from: number

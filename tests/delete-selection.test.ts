@@ -4,12 +4,12 @@ import { Editor } from '@tiptap/core'
 import { StarterKit } from '@tiptap/starter-kit'
 import { yUndoPluginKey } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
-import { deleteSelection } from '../lib/editor/delete-selection.ts'
-import { findNode } from '../lib/layout/tree-utils.ts'
-import type { LayoutNode } from '../lib/layout/types'
-import { PageCollaboration } from '../lib/tiptap/page-collaboration.ts'
-import { LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
-import { pageImageSources, ROOT_ID, seedRootFrame, toPlainTree, updateNodeLabel } from '../lib/yjs/layout-store.ts'
+import { deleteSelection } from '@/lib/editor/delete-selection.ts'
+import { findNode } from '@/lib/layout/tree-utils.ts'
+import type { LayoutNode } from '@/lib/layout/types'
+import { PageCollaboration } from '@/lib/tiptap/page-collaboration.ts'
+import { LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
+import { pageImageSources, ROOT_ID, seedRootFrame, toPlainTree, updateNodeLabel } from '@/lib/yjs/layout-store.ts'
 
 function createPage(t: TestContext, children: LayoutNode[]) {
   const doc = new Y.Doc()
