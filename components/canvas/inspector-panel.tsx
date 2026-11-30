@@ -85,7 +85,7 @@ import {
   clearFormatAttributesInStaticBlock,
   staticBlockJSON,
 } from '@/lib/tiptap/static-block-document'
-import { deleteUploadedImage, uploadImageFile } from '@/lib/images/client'
+import { replaceImageSource } from '@/lib/editor/replace-image-source'
 import { useLocalImageSrc } from '@/lib/images/use-local-image-src'
 import { removeImageBackground } from '@/lib/images/background-removal'
 import { friendlyBackgroundProgress } from '@/lib/images/background-removal-progress'
@@ -94,6 +94,7 @@ import {
   getBackgroundRemovalState,
   setBackgroundRemovalState,
   useBackgroundRemovalState,
+  type BackgroundRemovalState,
 } from '@/lib/images/background-removal-state'
 import { IMAGE_CLIP_SHAPES } from '@/lib/layout/image-shapes'
 import {
@@ -213,6 +214,7 @@ interface InspectorPanelProps {
   selectedIds: string[]
   onSelectionChange: (ids: string[]) => void
   onDeleteSelection: (ids: readonly string[]) => void
+  canEditPage: (pageId: string) => boolean
   gutterClickMode: GutterClickMode
   onGutterClickModeChange: (mode: GutterClickMode) => void
   // Opens the app-wide Customize dialog to the given tab -- triggered from
@@ -1522,6 +1524,7 @@ export function InspectorPanel({
   selectedIds,
   onSelectionChange,
   onDeleteSelection,
+  canEditPage,
   gutterClickMode,
   onGutterClickModeChange,
   onOpenCustomize,
@@ -2157,65 +2160,64 @@ export function InspectorPanel({
 
     async function handleRemoveBackground() {
       if (!imageSrc || backgroundRemoval?.status === 'running') return
-      const previousSrc = imageSrc
-      setBackgroundRemovalState(docId, {
-        nodeId: imageNodeId,
+      const undoManager = getUndoManager(docId)
+      const operationId = crypto.randomUUID()
+      const isCurrent = () => getBackgroundRemovalState(docId, imageNodeId)?.operationId === operationId
+      const updateRemoval = (state: Omit<BackgroundRemovalState, 'nodeId' | 'operationId'>) =>
+        setBackgroundRemovalState(docId, { ...state, nodeId: imageNodeId, operationId })
+      updateRemoval({
         status: 'running',
         label: 'Starting background removal',
         detail: 'Preparing the on-device image model…',
         progress: 2,
       })
-      let uploadedUrl: string | null = null
       try {
-        const blob = await removeImageBackground(previousSrc, (label, current, total) => {
-          const previousProgress = getBackgroundRemovalState(docId, imageNodeId)?.progress ?? 0
-          const friendly = friendlyBackgroundProgress(label, current, total, previousProgress)
-          setBackgroundRemovalState(docId, {
-            nodeId: imageNodeId,
+        if (!canEditPage(docId)) {
+          clearBackgroundRemovalState(docId, imageNodeId)
+          return
+        }
+        const blob = await removeImageBackground(imageSrc, (label, current, total) => {
+          const operation = getBackgroundRemovalState(docId, imageNodeId)
+          if (operation?.operationId !== operationId) return
+          updateRemoval({
             status: 'running',
-            ...friendly,
+            ...friendlyBackgroundProgress(label, current, total, operation.progress ?? 0),
           })
         })
-        setBackgroundRemovalState(docId, {
-          nodeId: imageNodeId,
+        if (!isCurrent()) return
+        updateRemoval({
           status: 'running',
           label: 'Saving result',
           detail: 'Adding the transparent image to your document.',
           progress: 99,
         })
-        uploadedUrl = await uploadImageFile(blob, 'background-removed.png')
-
-        // Long-running model work can finish after the layer was removed or
-        // its image was replaced. Never overwrite that newer user action.
-        const currentTree = toPlainTree(doc)
-        const currentNode = currentTree ? findNode(currentTree, imageNodeId) : null
-        if (!currentNode || currentNode.kind !== 'image' || currentNode.src !== previousSrc) {
-          await deleteUploadedImage(uploadedUrl)
+        const applied = await replaceImageSource(doc, undoManager, {
+          nodeId: imageNodeId,
+          expectedSrc: imageSrc,
+          blob,
+          canCommit: () => isCurrent() && canEditPage(docId),
+        })
+        if (!isCurrent()) return
+        if (!applied) {
           clearBackgroundRemovalState(docId, imageNodeId)
           return
         }
 
-        updateImageProps(doc, imageNodeId, {
-          src: uploadedUrl,
-          retainedSources: Array.from(new Set([...(currentNode.retainedSources ?? []), previousSrc])),
-        })
-        setBackgroundRemovalState(docId, {
-          nodeId: imageNodeId,
+        updateRemoval({
           status: 'success',
           label: 'Background removed',
           detail: 'The transparent image is ready.',
           progress: 100,
         })
         window.setTimeout(() => {
-          if (getBackgroundRemovalState(docId, imageNodeId)?.status === 'success') {
+          if (isCurrent()) {
             clearBackgroundRemovalState(docId, imageNodeId)
           }
         }, 2500)
       } catch (err) {
+        if (!isCurrent()) return
         console.error('Background removal failed', err)
-        if (uploadedUrl) void deleteUploadedImage(uploadedUrl).catch(() => undefined)
-        setBackgroundRemovalState(docId, {
-          nodeId: imageNodeId,
+        updateRemoval({
           status: 'error',
           label: 'Background removal failed',
           detail: err instanceof Error ? err.message : 'Try again in a moment.',
@@ -2228,29 +2230,20 @@ export function InspectorPanel({
       if (!imageSrc || replacingImage) return
       setReplacingImage(true)
       setReplaceImageError(null)
-      let uploadedUrl: string | null = null
+      const removalId = getBackgroundRemovalState(docId, imageNodeId)?.operationId
       try {
-        uploadedUrl = await uploadImageFile(file)
-        const currentTree = toPlainTree(doc)
-        const currentNode = currentTree ? findNode(currentTree, imageNodeId) : null
-        if (!currentNode || currentNode.kind !== 'image' || currentNode.src !== imageSrc) {
-          await deleteUploadedImage(uploadedUrl)
-          return
-        }
-        clearBackgroundRemovalState(docId, imageNodeId)
-        updateImageProps(doc, imageNodeId, {
-          src: uploadedUrl,
-          cropX: 0,
-          cropY: 0,
-          cropWidth: 1,
-          cropHeight: 1,
-          intrinsicWidth: 0,
-          intrinsicHeight: 0,
-          retainedSources: Array.from(new Set([...(currentNode.retainedSources ?? []), imageSrc])),
+        const applied = await replaceImageSource(doc, getUndoManager(docId), {
+          nodeId: imageNodeId,
+          expectedSrc: imageSrc,
+          blob: file,
+          resetCrop: true,
+          canCommit: () => canEditPage(docId),
         })
+        if (applied && getBackgroundRemovalState(docId, imageNodeId)?.operationId === removalId) {
+          clearBackgroundRemovalState(docId, imageNodeId)
+        }
       } catch (cause) {
         console.error('Image replacement failed', cause)
-        if (uploadedUrl) void deleteUploadedImage(uploadedUrl).catch(() => undefined)
         setReplaceImageError(cause instanceof Error ? cause.message : 'The replacement image could not be uploaded.')
       } finally {
         setReplacingImage(false)

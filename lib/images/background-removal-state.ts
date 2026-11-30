@@ -6,6 +6,7 @@ export type BackgroundRemovalStatus = 'running' | 'success' | 'error'
 
 export interface BackgroundRemovalState {
   nodeId: string
+  operationId: string
   status: BackgroundRemovalStatus
   label: string
   detail?: string

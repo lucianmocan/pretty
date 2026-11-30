@@ -1211,9 +1211,12 @@ export default function DocumentEditorPage() {
     setPdfPicker({ files: [file], pageId: activePageId, frameId, nodeId })
   }
 
+  function canEditPage(pageId: string): boolean {
+    return !deletingPageIdsRef.current.has(pageId) && getDocumentMeta(docId)?.pageIds.includes(pageId) === true
+  }
+
   function getImageImportPage(pageId: string) {
-    const canCommit = () => !deletingPageIdsRef.current.has(pageId) &&
-      getDocumentMeta(docId)?.pageIds.includes(pageId) === true
+    const canCommit = () => canEditPage(pageId)
     if (!canCommit()) throw new Error('The destination page is no longer available.')
     const { doc } = getYDoc(pageId)
     return { doc, undoManager: getUndoManager(pageId), canCommit }
@@ -1703,6 +1706,7 @@ export default function DocumentEditorPage() {
                     selectedIds={selectedIds}
                     onSelectionChange={handleSelectionChange}
                     onDeleteSelection={handleRemoveMany}
+                    canEditPage={canEditPage}
                     gutterClickMode={gutterClickMode}
                     onGutterClickModeChange={setGutterClickMode}
                     onOpenCustomize={handleOpenCustomize}
