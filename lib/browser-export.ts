@@ -1,6 +1,5 @@
 'use client'
 
-import { PDFDocument } from 'pdf-lib'
 import { domToBlob, waitUntilLoad } from 'modern-screenshot'
 import { exportRasterScale, type ExportQuality } from '@/lib/app-preferences'
 import { embedSystemFontFaces } from '@/lib/system-fonts'
@@ -176,6 +175,7 @@ export async function createBrowserExport(
 
   if (format === 'png') return captures[0].pngBlob
 
+  const { PDFDocument } = await import('pdf-lib')
   const pdf = await PDFDocument.create()
   for (const capture of captures) {
     const contentWidth = capture.widthPx * CSS_PX_TO_PDF_POINTS
