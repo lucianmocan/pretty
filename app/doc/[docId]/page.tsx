@@ -260,7 +260,12 @@ export default function DocumentEditorPage() {
   // which ONE block (if any) is actually in text-edit mode, entered via
   // double-click. null means "nothing is being text-edited right now".
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [exporting, setExporting] = useState<'pdf' | 'png' | null>(null)
+  const [exportRequest, setExportRequest] = useState<{
+    format: 'pdf' | 'png'
+    documentPageIds: string[]
+    exportPageIds: string[]
+    pageNumberSettings: PageNumberSettings
+  } | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
   const [operationError, setOperationError] = useState<string | null>(null)
   const [deleteNotice, setDeleteNotice] = useState<{
@@ -1436,13 +1441,14 @@ export default function DocumentEditorPage() {
   }, [naturalSize])
 
   async function handleExport(format: 'pdf' | 'png') {
-    setExporting(format)
+    const exportPageIds = format === 'png' ? pageIds.slice(0, 1) : pageIds
+    setExportRequest({ format, documentPageIds: pageIds, exportPageIds, pageNumberSettings })
     setExportError(null)
     try {
       // Export clean static page copies directly in this browser. This keeps
       // the local-first document data in the same IndexedDB-backed session
       // and avoids server-only Chromium/filesystem assumptions on hosts.
-      const surfaces = await waitForExportSurfaces(exportSurfaceRootRef, pageIds)
+      const surfaces = await waitForExportSurfaces(exportSurfaceRootRef, exportPageIds)
       const preferences = getExportPreferences()
       const blob = await createBrowserExport(surfaces, format, {
         quality: preferences.quality,
@@ -1458,7 +1464,7 @@ export default function DocumentEditorPage() {
       console.error(err)
       setExportError(err instanceof Error ? err.message : 'Export failed')
     } finally {
-      setExporting(null)
+      setExportRequest(null)
     }
   }
 
@@ -1712,7 +1718,7 @@ export default function DocumentEditorPage() {
                     onOpenCustomize={handleOpenCustomize}
                     onExportPdf={() => handleExport('pdf')}
                     onExportPng={() => handleExport('png')}
-                    exporting={exporting}
+                    exporting={exportRequest?.format ?? null}
                     exportError={exportError}
                     pageNumberSettings={pageNumberSettings}
                     onPageNumberSettingsChange={handlePageNumberSettingsChange}
@@ -1728,17 +1734,18 @@ export default function DocumentEditorPage() {
         )}
         </GeometryRegistryProvider>
       </EditorRegistryProvider>
-      {exporting && (
+      {exportRequest && (
         <>
           <BrowserExportSurfaces
-            pageIds={pageIds}
-            pageNumberSettings={pageNumberSettings}
+            documentPageIds={exportRequest.documentPageIds}
+            exportPageIds={exportRequest.exportPageIds}
+            pageNumberSettings={exportRequest.pageNumberSettings}
             rootRef={exportSurfaceRootRef}
           />
           <div className="scripture-export-overlay" role="status" aria-live="polite" aria-busy="true">
             <div className="scripture-export-progress">
               <LoaderCircle aria-hidden="true" />
-              <span>Exporting {exporting.toUpperCase()}…</span>
+              <span>Exporting {exportRequest.format.toUpperCase()}…</span>
             </div>
           </div>
         </>

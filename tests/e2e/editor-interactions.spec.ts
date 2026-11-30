@@ -23,6 +23,46 @@ async function openFreshDocument(page: Page) {
   return id
 }
 
+test('PNG export works when a later page fails to prepare', async ({ page }) => {
+  const code = 'const shouldFailExport = true'
+  const failure = 'Could not highlight the second page'
+  await page.addInitScript(({ code, failure }) => {
+    const postMessage = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+      const request = message as { type?: string; code?: string; id?: number } | null
+      if (request?.type === 'tokenize' && request.code === code) {
+        queueMicrotask(() => {
+          this.dispatchEvent(new MessageEvent('message', { data: { id: request.id, error: failure } }))
+        })
+        return
+      }
+      Reflect.apply(postMessage, this, [message, options])
+    }
+  }, { code, failure })
+  await openFreshDocument(page)
+
+  const pages = page.getByRole('region', { name: 'Pages', exact: true })
+  await pages.getByRole('button', { name: 'Add page', exact: true }).click()
+  await expect(pages.locator('[data-page-id]').nth(1)).toHaveClass(/\bis-active\b/)
+  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add code block', exact: true }).click()
+  const editor = page.locator('.scripture-cached-canvas-page:not([hidden]) .scripture-code-editor')
+  await expect(editor).toBeFocused()
+  await page.keyboard.insertText(code)
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveText(code)
+  await page.getByRole('tree', { name: 'Document layers' }).getByRole('button', { name: 'Canvas', exact: true }).click()
+
+  await page.getByRole('button', { name: 'PDF', exact: true }).click()
+  await expect(page.getByText('Could not prepare syntax highlighting for export: ' + failure)).toBeVisible()
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 10_000 }),
+    page.getByRole('button', { name: 'PNG', exact: true }).click(),
+  ])
+  expect(download.suggestedFilename()).toMatch(/\.png$/)
+  expect(await download.failure()).toBeNull()
+})
+
 test('Command-Z and the history buttons can undo the first edit on a blank page', async ({ page }) => {
   await openFreshDocument(page)
   const layers = page.getByRole('tree', { name: 'Document layers' }).getByRole('treeitem')

@@ -148,11 +148,13 @@ export const BrowserExportPage = memo(function BrowserExportPage({
 })
 
 export function BrowserExportSurfaces({
-  pageIds,
+  documentPageIds,
+  exportPageIds,
   pageNumberSettings,
   rootRef,
 }: {
-  pageIds: string[]
+  documentPageIds: string[]
+  exportPageIds: string[]
   pageNumberSettings: PageNumberSettings
   rootRef: RefObject<HTMLDivElement | null>
 }) {
@@ -160,8 +162,8 @@ export function BrowserExportSurfaces({
 
   return (
     <div ref={rootRef} className="scripture-browser-export-surfaces" aria-hidden="true">
-      {pageIds.map((pageId) => {
-        const pageNumber = resolvePageNumber(pageIds, pageId, pageNumberSettings)
+      {exportPageIds.map((pageId) => {
+        const pageNumber = resolvePageNumber(documentPageIds, pageId, pageNumberSettings)
         return (
           <BrowserExportPage
             key={pageId}

@@ -6,6 +6,8 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
+    // Match the files where eslint-config-next registers the React Hooks plugin.
+    files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
     // Report the stricter React Hooks diagnostics while existing call sites
     // are reviewed separately from the Next.js security update.
     rules: {
