@@ -1537,7 +1537,7 @@ export function InspectorPanel({
   pageNames,
   onImageEffectPreviewChange,
 }: InspectorPanelProps) {
-  const { measureAll } = useGeometryActions()
+  const { measureAll, measureFrameOffset } = useGeometryActions()
   const exportQuality = useExportQuality()
   const exportMargin = useExportMargin()
   const transparentExport = useTransparentExport()
@@ -2121,7 +2121,7 @@ export function InspectorPanel({
                   )}
                   {canUngroup && (
                     <Button variant="ghost" size="sm" onClick={() => {
-                      const selection = ungroupNode(doc, getUndoManager(docId), node.id)
+                      const selection = ungroupNode(doc, getUndoManager(docId), node.id, measureFrameOffset(node.id))
                       if (selection) onSelectionChange(selection)
                     }}>
                       <Ungroup /> Ungroup

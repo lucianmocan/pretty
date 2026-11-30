@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { GeometryMap, NodeGeometry } from '@/lib/layout/geometry'
+import type { FrameOffset, GeometryMap, NodeGeometry } from '@/lib/layout/geometry'
 import { MIN_CANVAS_ZOOM } from '@/lib/layout/canvas-zoom'
 
 interface GeometryRegistryActions {
@@ -22,6 +22,7 @@ interface GeometryRegistryActions {
     zoom: number
   ) => () => void
   measureAll: () => GeometryMap
+  measureFrameOffset: (id: string) => FrameOffset | undefined
 }
 
 interface GeometryRegistryValue extends GeometryRegistryActions {
@@ -107,6 +108,22 @@ export function GeometryRegistryProvider({ children }: { children: ReactNode }) 
     return new Map(geometryRef.current)
   }, [measure, scheduleVersion])
 
+  const measureFrameOffset = useCallback((id: string): FrameOffset | undefined => {
+    const entry = entriesRef.current.get(id)
+    if (!entry?.parentId || !entry.element.isConnected) return undefined
+    const parent = entriesRef.current.get(entry.parentId)
+    if (!parent?.element.isConnected) return undefined
+    // Callouts sit on the outer frame, outside its scrolling content wrapper.
+    const rect = entry.element.getBoundingClientRect()
+    const parentRect = parent.element.getBoundingClientRect()
+    const scale = Math.max(entry.zoom, MIN_CANVAS_ZOOM)
+    return {
+      parentId: entry.parentId,
+      x: (rect.left - parentRect.left) / scale,
+      y: (rect.top - parentRect.top) / scale,
+    }
+  }, [])
+
   const scheduleMeasurement = useCallback(() => {
     if (measurementFrameRef.current != null) return
     measurementFrameRef.current = requestAnimationFrame(() => {
@@ -184,7 +201,7 @@ export function GeometryRegistryProvider({ children }: { children: ReactNode }) 
     [scheduleMeasurement, scheduleVersion]
   )
 
-  const actions = useMemo(() => ({ observe, measureAll }), [observe, measureAll])
+  const actions = useMemo(() => ({ observe, measureAll, measureFrameOffset }), [observe, measureAll, measureFrameOffset])
   const snapshot = useMemo(
     () => new Map(geometryRef.current),
     // version intentionally snapshots the ref-backed map for consumers.

@@ -129,6 +129,46 @@ test('ungroup offers the parent for selection when the released frame is empty',
   assert.ok(findNode(toPlainTree(doc)!, 'empty'))
 })
 
+test('ungroup transfers callouts to the parent and undoes the transfer with the frame', (t) => {
+  const existing = { id: 'existing-note', targetId: null, dx: 8, dy: 12, text: 'Parent note' }
+  const attached = { id: 'attached-note', targetId: 'child', dx: 14, dy: 21, text: 'Keep near the child' }
+  const frameNote = { id: 'frame-note', targetId: 'group', dx: 31, dy: 22, text: 'Keep without the frame' }
+  const nested = { id: 'nested-note', targetId: null, dx: 5, dy: 8, text: 'Child note' }
+  const { doc, undoManager } = createPage(t, [{
+    id: 'parent', kind: 'frame', childLayout: 'canvas', x: 100, y: 30, callouts: [existing],
+    children: [{
+      id: 'group', kind: 'frame', childLayout: 'canvas', x: 60, y: 90, callouts: [attached, frameNote],
+      children: [{ id: 'child', kind: 'frame', x: 12, y: 16, callouts: [nested] }],
+    }],
+  }])
+  const before = toPlainTree(doc)!
+
+  assert.deepEqual(ungroupNode(doc, undoManager, 'group'), ['child'])
+  const after = toPlainTree(doc)!
+  assert.equal(findNode(after, 'group'), null)
+  assert.deepEqual(findNode(after, 'parent')?.callouts, [
+    existing,
+    { ...attached, dx: 74, dy: 111 },
+    { ...frameNote, targetId: null, dx: 91, dy: 112 },
+  ])
+  assert.deepEqual(findNode(after, 'child')?.callouts, [nested])
+  assert.ok(undoManager.undo())
+  assert.deepEqual(toPlainTree(doc), before)
+  assert.ok(undoManager.redo())
+  assert.deepEqual(toPlainTree(doc), after)
+})
+
+test('ungroup uses the visible frame position to place callouts in a flex parent', (t) => {
+  const note = { id: 'note', targetId: null, dx: 10, dy: 5, text: 'Keep my position' }
+  const { doc, undoManager } = createPage(t, [{
+    id: 'parent', kind: 'frame', childLayout: 'flex',
+    children: [{ id: 'empty', kind: 'frame', childLayout: 'canvas', x: 140, y: 300, callouts: [note] }],
+  }])
+
+  assert.deepEqual(ungroupNode(doc, undoManager, 'empty', { parentId: 'parent', x: 24, y: 56 }), ['parent'])
+  assert.deepEqual(findNode(toPlainTree(doc)!, 'parent')?.callouts, [{ ...note, dx: 34, dy: 61 }])
+})
+
 test('a group of nonadjacent layers stays at the frontmost selected layer', (t) => {
   const { doc, undoManager } = createPage(t, [
     { id: 'back', kind: 'text', x: 20, y: 30 },

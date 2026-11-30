@@ -20,7 +20,7 @@ import {
 import { toggleLine } from '../layout/line-ranges.ts'
 import { MIN_NODE_SIZE, type PositionPatch, type SizePatch } from '../layout/resize-geometry.ts'
 import { planNodeDuplicate } from '../layout/duplicate-node.ts'
-import type { NodeGeometry } from '@/lib/layout/geometry'
+import type { FrameOffset, NodeGeometry } from '@/lib/layout/geometry'
 import { computeGroupBounds } from '../layout/group-geometry.ts'
 import { planFlexToCanvasPositions } from '../layout/layout-transition.ts'
 import { collectByKind } from '../layout/tree-utils.ts'
@@ -987,9 +987,14 @@ export function groupNodes(
   return groupId
 }
 
-/** Unwraps a frame and returns the layers to select. For an empty frame,
- * select its parent. */
-export function ungroupNode(doc: Y.Doc, undoManager: Y.UndoManager, groupId: string): string[] | null {
+/** Unwraps a frame, transfers its callouts to the parent, and returns the
+ * layers to select. For an empty frame, select its parent. */
+export function ungroupNode(
+  doc: Y.Doc,
+  undoManager: Y.UndoManager,
+  groupId: string,
+  measuredOffset?: FrameOffset,
+): string[] | null {
   if (doc.isDestroyed || groupId === ROOT_ID) return null
   const info = findParentInfo(getRootMap(doc), groupId)
   if (!info) return null
@@ -1004,13 +1009,27 @@ export function ungroupNode(doc: Y.Doc, undoManager: Y.UndoManager, groupId: str
     x: child.x != null ? child.x + originX : child.x,
     y: child.y != null ? child.y + originY : child.y,
   }))
+  const parentId = info.parent.get('id')
+  const parentIsCanvas = info.parent.get('childLayout') === 'canvas'
+  const calloutOffset = measuredOffset && measuredOffset.parentId === parentId
+    ? measuredOffset
+    : { x: parentIsCanvas ? originX : 0, y: parentIsCanvas ? originY : 0 }
+  const callouts = groupPlain.callouts ?? []
 
   transactInUndoStep(doc, undoManager, () => {
     info.children.delete(info.index, 1)
     info.children.insert(info.index, restoredChildren)
+    if (callouts.length > 0) {
+      const existing = (info.parent.get('callouts') as CalloutAnnotation[] | undefined) ?? []
+      info.parent.set('callouts', [...existing, ...callouts.map((callout) => ({
+        ...callout,
+        dx: callout.dx + calloutOffset.x,
+        dy: callout.dy + calloutOffset.y,
+        targetId: callout.targetId === groupId ? null : callout.targetId,
+      }))])
+    }
   })
   if (children.length > 0) return children.map(({ id }) => id)
-  const parentId = info.parent.get('id')
   return [typeof parentId === 'string' ? parentId : ROOT_ID]
 }
 
