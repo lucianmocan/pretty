@@ -107,14 +107,3 @@ export async function deleteYDoc(id: string): Promise<void> {
     request.onblocked = () => reject(new Error('This page is still open in another tab.'))
   })
 }
-
-// btoa-based, not Buffer -- this runs in the browser, where Buffer isn't polyfilled.
-export function encodeDocState(doc: Y.Doc): string {
-  const bytes = Y.encodeStateAsUpdate(doc)
-  let binary = ''
-  const chunkSize = 0x8000
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
-  }
-  return btoa(binary)
-}
