@@ -11,7 +11,7 @@ export function rangesToSet(ranges: Array<[number, number]>): Set<number> {
   return set
 }
 
-export function setToRanges(set: Set<number>): Array<[number, number]> {
+function setToRanges(set: Set<number>): Array<[number, number]> {
   const sorted = [...set].sort((a, b) => a - b)
   const ranges: Array<[number, number]> = []
   for (const n of sorted) {

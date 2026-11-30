@@ -55,7 +55,7 @@ export function pageImageSources(doc: Y.Doc): Set<string> {
   return all
 }
 
-export function getRootMap(doc: Y.Doc): Y.Map<unknown> {
+function getRootMap(doc: Y.Doc): Y.Map<unknown> {
   return doc.getMap(LAYOUT_MAP)
 }
 

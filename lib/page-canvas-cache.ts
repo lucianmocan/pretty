@@ -1,4 +1,4 @@
-export const PAGE_CANVAS_CACHE_LIMIT = 3
+const PAGE_CANVAS_CACHE_LIMIT = 3
 
 /** Keeps the active page at the MRU end of a bounded list. React keys then
  * preserve the DOM/state for recently visited canvases while the oldest one

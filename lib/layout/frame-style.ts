@@ -17,61 +17,10 @@ function foregroundForBackground(background: string | null | undefined): string 
   return luminance > 0.179 ? '#111111' : '#ffffff'
 }
 
-/**
- * Pure data -> CSS mapping, the single source of truth for how a frame's
- * stored props become flexbox styling. The split outer/inner helpers below
- * are called identically by the live canvas and the static export renderer,
- * so both use the same sizing and positioning boxes. The root frame's base
- * treatment is a separate `.scripture-card` class the caller applies -- not
- * part of this data-driven style, since it's fixed chrome, not a stored prop.
- */
-/** Explicit size override from resize handles -- shared by frames and leaf
- * blocks alike, since either can be resized. null/undefined means "size to
- * content" (the default, flex-driven behavior). */
-export function sizeStyle(node: LayoutNode): CSSProperties {
-  const style: CSSProperties = {}
-  if (node.width != null) {
-    style.width = `${node.width}px`
-    style.flexShrink = 0
-  }
-  if (node.height != null) {
-    style.height = `${node.height}px`
-  }
-  if (node.width != null || node.height != null) style.overflow = 'auto'
-  return style
-}
-
-export function frameStyle(node: LayoutNode): CSSProperties {
-  return {
-    display: 'flex',
-    flexDirection: node.direction ?? 'column',
-    gap: node.gap ?? 0,
-    padding: node.padding ?? 0,
-    alignItems: node.align ?? 'flex-start',
-    justifyContent: node.justify ?? 'flex-start',
-    background: node.background ?? undefined,
-    color: foregroundForBackground(node.background),
-    borderRadius: node.radius ?? 0,
-    ...sizeStyle(node),
-  }
-}
-
-/**
- * Split sizeStyle()/frameStyle() into an OUTER, position-hosting box vs an
- * INNER content wrapper that owns scroll/clip. The static export renderer
- * mirrors this split because canvas-mode children must be positioned from
- * the padded inner wrapper, exactly as they are in the live editor.
- *
- * The live editor (components/canvas/frame-node.tsx) DOES have floating
- * chrome deliberately positioned outside a node's own box (NodeControls,
- * ResizeHandles) -- once a node gets an explicit size, sizeStyle()'s
- * `overflow: auto` would silently clip that chrome the moment it extends
- * past the box, with no visual sign why (found via a real repro: resize a
- * block once, its hover controls become permanently unclickable/invisible
- * even though their own CSS still says opacity: 1). Moving scroll/clip
- * behavior onto a same-sized INNER wrapper -- instead of the outer box that
- * hosts the floating chrome -- fixes this at the root instead of chasing it
- * per-component.
+/** The live canvas and static export use the same sizing and positioning boxes.
+ * The outer box sets explicit dimensions and hosts controls such as resize
+ * handles. The inner wrapper owns scrolling and clipping so those controls
+ * remain visible and clickable outside the content bounds.
  */
 export function outerBoxStyle(node: LayoutNode): CSSProperties {
   const style: CSSProperties = {}

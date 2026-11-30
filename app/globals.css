@@ -552,7 +552,7 @@ html[data-scripture-reduced-motion='true'] *::after {
    snapPosition's containerSize param in lib/layout/canvas-snap.ts) --
    without it, that clamp would trap every drag inside a near-zero box.
    Only a floor: an explicit width/height override (resize handles, the
-   Inspector's Size fields) still wins via sizeStyle()'s inline styles. */
+   Inspector's Size fields) still wins via outerBoxStyle()'s inline styles. */
 .scripture-frame-canvas.scripture-auto-width,
 .scripture-frame-canvas.scripture-auto-width > .scripture-frame-content {
   min-width: var(--scripture-default-canvas-width);

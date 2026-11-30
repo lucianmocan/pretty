@@ -532,14 +532,9 @@ function NodeContextActions({
 /**
  * Recursive interactive renderer for the layout tree -- selection controls,
  * context actions, drag-and-drop reordering, resize handles, and canvas-mode
- * positioning all live here. The print route walks the same tree shape
- * separately (it has no interactivity) using the unified frameStyle()/
- * sizeStyle() on a single div; this component instead splits that into an
- * outer position-hosting box (frameOuterStyle/outerBoxStyle) and an inner
- * content wrapper that owns flex layout + scroll/clip
- * (frameInnerStyle/contentOverflowStyle) -- see those functions' doc
- * comments in lib/layout/frame-style.ts for why. The static export renderer
- * mirrors the same outer/inner structure so its positioning cannot diverge.
+ * positioning all live here. The live canvas and static export share an
+ * outer box for positioning and an inner wrapper for layout and clipping.
+ * See lib/layout/frame-style.ts for the shared styles.
  */
 export function FrameNode({
   node,

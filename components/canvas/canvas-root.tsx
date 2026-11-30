@@ -14,8 +14,7 @@ interface CanvasRootProps {
 
 /**
  * The export-gutter wrapper captured via #canvas-root. The root frame itself
- * (styled via frameStyle() + the .scripture-card class) supplies its own
- * background/padding/radius from the layout tree.
+ * supplies its own background, padding, and radius from the layout tree.
  */
 export function CanvasRoot({
   children,

@@ -14,8 +14,6 @@ import {
   type PageDeletionDependencies,
 } from '@/lib/documents/delete-resources'
 
-export { deletePageResources } from '@/lib/documents/delete-resources'
-
 async function loadImageSources(pageId: string): Promise<Set<string>> {
   const { doc, synced, persistence } = getYDoc(pageId)
   let timeout: ReturnType<typeof setTimeout> | undefined
