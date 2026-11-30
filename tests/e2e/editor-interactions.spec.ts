@@ -463,6 +463,37 @@ test('device fonts can be granted, searched, and applied to text', async ({ page
   expect(resolvedFont).toBe("'Studio Sans', var(--font-geist-sans), sans-serif")
 })
 
+test('image adjustment sliders have accessible names and respond to the keyboard', async ({ page }) => {
+  await openFreshDocument(page)
+  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add image block', exact: true }).click()
+
+  const canvas = page.locator('.scripture-cached-canvas-page:not([hidden])')
+  await canvas.locator('input[type=file]').setInputFiles({
+    name: 'Sample.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="blue"/></svg>'),
+  })
+  await expect(canvas.locator('img.scripture-image')).toHaveJSProperty('naturalWidth', 160)
+
+  const inspector = page.locator('.scripture-inspector')
+  for (const name of ['Opacity', 'Brightness', 'Contrast', 'Saturation', 'Hue', 'Grayscale', 'Blur', 'Rotation']) {
+    await expect(inspector.getByRole('slider', { name, exact: true })).toBeVisible()
+  }
+
+  const opacity = inspector.getByRole('slider', { name: 'Opacity', exact: true })
+  await opacity.focus()
+  await expect(opacity).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(opacity).toHaveAttribute('aria-valuenow', '99')
+  await expect(canvas.locator('.scripture-image-visual')).toHaveCSS('opacity', '0.99')
+
+  const rotation = inspector.getByRole('slider', { name: 'Rotation', exact: true })
+  await rotation.focus()
+  await expect(rotation).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(rotation).toHaveAttribute('aria-valuenow', '1')
+})
+
 test('inspector formatting targets the whole text block unless text is selected', async ({ page }) => {
   await openFreshDocument(page)
   await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add text block' }).click()
