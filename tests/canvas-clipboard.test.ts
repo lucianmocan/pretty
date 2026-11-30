@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as Y from 'yjs'
 import { deletePageResources } from '../lib/documents/delete-resources.ts'
+import { withImageStorageLock } from '../lib/images/image-storage-lock.ts'
 import { collectByKind } from '../lib/layout/tree-utils.ts'
 import { blockFragmentName } from '../lib/yjs/doc-store.ts'
 import {
@@ -137,6 +138,70 @@ test('a destination that becomes unavailable during paste releases the copied im
 
   assert.equal(toPlainTree(destination), null)
   assert.deepEqual(deleted, ['local:copy'])
+})
+
+test('paste skips image writes if the page or frame is gone when copying starts', async (t) => {
+  const source = new Y.Doc()
+  const destination = new Y.Doc()
+  t.after(() => {
+    source.destroy()
+    destination.destroy()
+  })
+  seedRootFrame(source, { children: [{ id: 'image', kind: 'image', src: 'local:source' }] })
+  await copyNodesToClipboard(source, ['image'], { readImage: async () => new Blob(['image']) })
+  const images = {
+    async storeImage() { assert.fail('An unavailable destination must not save any images') },
+    async deleteImage() { assert.fail('There should be no images to release') },
+  }
+  await assert.rejects(pasteClipboard(destination, 'missing-frame', { images }), /destination frame/)
+
+  const { promise: releaseCleanup, resolve: finishCleanup } = Promise.withResolvers<void>()
+  const cleanup = withImageStorageLock(() => releaseCleanup)
+  let available = true
+  const paste = pasteClipboard(destination, ROOT_ID, { images, canCommit: () => available })
+  available = false
+  finishCleanup()
+  await Promise.all([cleanup, assert.rejects(paste, /destination page/)])
+  assert.equal(toPlainTree(destination), null)
+})
+
+test('paste reports both the copy failure and a failure to delete the unused image', async (t) => {
+  const source = new Y.Doc()
+  const destination = new Y.Doc()
+  t.after(() => {
+    source.destroy()
+    destination.destroy()
+  })
+  seedRootFrame(source, {
+    children: [
+      { id: 'first', kind: 'image', src: 'local:first' },
+      { id: 'second', kind: 'image', src: 'local:second' },
+    ],
+  })
+  await copyNodesToClipboard(source, ['first', 'second'], { readImage: async (src) => new Blob([src]) })
+  const writeError = new Error('Could not save the second image')
+  const cleanupError = new Error('Could not delete the first copy')
+  const released: string[] = []
+
+  await assert.rejects(pasteClipboard(destination, ROOT_ID, {
+    images: {
+      async storeImage(blob) {
+        if (await blob.text() === 'local:second') throw writeError
+        return 'local:copy'
+      },
+      async deleteImage(src) {
+        released.push(src)
+        throw cleanupError
+      },
+    },
+  }), (error) => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors, [writeError, cleanupError])
+    return true
+  })
+
+  assert.equal(toPlainTree(destination), null)
+  assert.deepEqual(released, ['local:copy'])
 })
 
 test('pasting on the same page keeps the existing local image reference', async (t) => {

@@ -132,11 +132,14 @@ test('a rejected duplicate publication releases the newly copied image', async (
     [{ id: 'image', kind: 'image', src: 'local:source' }],
     () => insertDuplicatedPage(doc.id, doc.id, 'unpublished'),
     {
-      async duplicateImage() {
-        copies.add('local:copy')
-        return 'local:copy'
+      async readImage() { return new Blob(['image']) },
+      storage: {
+        async storeImage() {
+          copies.add('local:copy')
+          return 'local:copy'
+        },
+        async deleteImage(src) { copies.delete(src) },
       },
-      async deleteImage(src) { copies.delete(src) },
     },
   ), /save document changes/)
   assert.equal(copies.size, 0)

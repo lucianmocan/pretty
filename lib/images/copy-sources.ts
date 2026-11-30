@@ -1,15 +1,11 @@
 import type { LayoutNode } from '../layout/types'
-import { deleteUploadedImage, duplicateUploadedImage } from './client.ts'
+import { readUploadedImage } from './client.ts'
 import { collectLocalImageSources } from './image-sources.ts'
+import { withStagedImages, type ImageWriteStorage } from './staged-images.ts'
 
 export interface ImageCopyDependencies {
-  duplicateImage: (src: string) => Promise<string>
-  deleteImage: (src: string) => Promise<void>
-}
-
-const browserImageCopies: ImageCopyDependencies = {
-  duplicateImage: duplicateUploadedImage,
-  deleteImage: deleteUploadedImage,
+  readImage: (src: string) => Promise<Blob>
+  storage: ImageWriteStorage
 }
 
 /** Copy each distinct local image once. The caller publishes its new
@@ -17,16 +13,19 @@ const browserImageCopies: ImageCopyDependencies = {
 export async function withCopiedImageSources<T>(
   nodes: LayoutNode[],
   commit: (copies: ReadonlyMap<string, string>) => T | Promise<T>,
-  images = browserImageCopies,
+  { readImage = readUploadedImage, storage, beforeCopy }: Partial<ImageCopyDependencies> & {
+    beforeCopy?: () => void
+  } = {},
 ): Promise<T> {
   const copies = new Map<string, string>()
-  try {
-    for (const src of collectLocalImageSources(nodes, false)) {
-      copies.set(src, await images.duplicateImage(src))
+  const sources = collectLocalImageSources(nodes, false)
+  if (sources.size === 0) return commit(copies)
+
+  return withStagedImages(async (stage) => {
+    beforeCopy?.()
+    for (const src of sources) {
+      copies.set(src, await stage(await readImage(src)))
     }
-    return await commit(copies)
-  } catch (error) {
-    await Promise.allSettled(Array.from(copies.values(), (src) => images.deleteImage(src)))
-    throw error
-  }
+    return commit(copies)
+  }, storage)
 }

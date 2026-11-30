@@ -18,15 +18,21 @@ function createPage(t: TestContext, children: LayoutNode[] = []) {
 }
 
 function imageStorage(blobs: Map<string, Blob>) {
+  let nextCopy = 1
   return {
-    async duplicateImage(src: string) {
+    async readImage(src: string) {
       const blob = blobs.get(src)
       if (!blob) throw new Error('Source image is missing')
-      const copy = `${src}-copy`
-      blobs.set(copy, blob)
-      return copy
+      return blob
     },
-    async deleteImage(src: string) { blobs.delete(src) },
+    storage: {
+      async storeImage(blob: Blob) {
+        const copy = `local:copy-${nextCopy++}`
+        blobs.set(copy, blob)
+        return copy
+      },
+      async deleteImage(src: string) { blobs.delete(src) },
+    },
   }
 }
 
@@ -55,7 +61,7 @@ test('page duplication uses the same snapshot for layout, text, and images', asy
       assert.equal(docId, 'document')
       assert.equal(sourceId, 'source')
       assert.equal(id, await loading.promise)
-      assert.deepEqual([...pageImageSources(destination)], ['local:original-copy'])
+      assert.deepEqual([...pageImageSources(destination)], ['local:copy-1'])
     },
     async deleteLocalPage() { assert.fail('The duplicate should succeed') },
     images,
@@ -71,19 +77,19 @@ test('page duplication uses the same snapshot for layout, text, and images', asy
   await deletePageResources('source', {
     loadImageSources: async () => pageImageSources(source),
     loadProtectedImageSources: async () => pageImageSources(destination),
-    deleteImage: images.deleteImage,
+    deleteImage: images.storage.deleteImage,
     deleteLocalPage: async () => source.destroy(),
   })
   const reopened = createPage(t)
   Y.applyUpdate(reopened, Y.encodeStateAsUpdate(destination))
   const tree = toPlainTree(reopened)!
-  assert.equal(findNode(tree, 'image')?.src, 'local:original-copy')
-  assert.equal(findNode(tree, 'same-image')?.src, 'local:original-copy')
+  assert.equal(findNode(tree, 'image')?.src, 'local:copy-1')
+  assert.equal(findNode(tree, 'same-image')?.src, 'local:copy-1')
   assert.equal(findNode(tree, 'legacy')?.src, '/legacy.png')
   assert.equal(findNode(tree, 'later-image'), null)
   assert.equal(staticBlockText(reopened.getXmlFragment(textFragment)), 'Before duplication')
-  assert.deepEqual([...blobs.keys()], ['local:original-copy'])
-  assert.equal(await blobs.get('local:original-copy')?.text(), 'original')
+  assert.deepEqual([...blobs.keys()], ['local:copy-1'])
+  assert.equal(await blobs.get('local:copy-1')?.text(), 'original')
 })
 
 test('page cleanup waits while duplication is reading the source image', async (t) => {
@@ -99,10 +105,10 @@ test('page cleanup waits while duplication is reading the source image', async (
     deleteLocalPage: async () => destination.destroy(),
     images: {
       ...images,
-      async duplicateImage(src) {
+      async readImage(src) {
         reading.resolve()
         await continueReading.promise
-        return images.duplicateImage(src)
+        return images.readImage(src)
       },
     },
   })
@@ -110,7 +116,7 @@ test('page cleanup waits while duplication is reading the source image', async (
   let cleanupStarted = false
   const cleanup = withImageStorageLock(async () => {
     cleanupStarted = true
-    await images.deleteImage('local:original')
+    await images.storage.deleteImage('local:original')
   })
   await new Promise<void>((resolve) => setImmediate(resolve))
   const readWasProtected = !cleanupStarted
@@ -119,8 +125,8 @@ test('page cleanup waits while duplication is reading the source image', async (
 
   assert.equal(readWasProtected, true)
   assert.equal(result.status, 'fulfilled')
-  assert.deepEqual([...blobs.keys()], ['local:original-copy'])
-  assert.deepEqual([...pageImageSources(destination)], ['local:original-copy'])
+  assert.deepEqual([...blobs.keys()], ['local:copy-1'])
+  assert.deepEqual([...pageImageSources(destination)], ['local:copy-1'])
 })
 
 test('a failed page publication releases the staged page and image', async (t) => {
@@ -138,7 +144,7 @@ test('a failed page publication releases the staged page and image', async (t) =
     },
     async publishPage(_docId, _sourceId, id) {
       assert.equal(id, stagedPageId)
-      assert.deepEqual([...pageImageSources(destination)], ['local:original-copy'])
+      assert.deepEqual([...pageImageSources(destination)], ['local:copy-1'])
       throw new Error('The page could not be published')
     },
     async deleteLocalPage(id) { cleaned.push(id) },

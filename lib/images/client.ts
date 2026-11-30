@@ -46,8 +46,3 @@ export async function readUploadedImage(src: string): Promise<Blob> {
   if (!blob) throw new Error('The original image could not be found in local storage.')
   return blob
 }
-
-/** Stores an independently owned copy of an uploaded image. */
-export async function duplicateUploadedImage(src: string): Promise<string> {
-  return uploadImageFile(await readUploadedImage(src))
-}

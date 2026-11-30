@@ -4,7 +4,6 @@ import * as Y from 'yjs'
 import { insertDuplicatedPage } from './manifest.ts'
 import { collectByKind } from '../layout/tree-utils.ts'
 import { withCopiedImageSources, type ImageCopyDependencies } from '../images/copy-sources.ts'
-import { withImageStorageLock } from '../images/image-storage-lock.ts'
 import { deleteYDoc, getYDoc, LAYOUT_MUTATION_ORIGIN } from '../yjs/doc-store.ts'
 import { ensureRootFrame, toPlainTree, updateImageProps } from '../yjs/layout-store.ts'
 import { clearRetainedPageImages } from '../yjs/retained-page-images.ts'
@@ -48,22 +47,19 @@ export async function duplicatePage(
 
     destinationStarted = true
     const duplicate = await deps.loadPage(duplicatePageId)
-    return await withImageStorageLock(
-      () => withCopiedImageSources([sourceTree], async (copies) => {
-        Y.applyUpdate(duplicate, snapshot, LAYOUT_MUTATION_ORIGIN)
-        for (const { id, src } of collectByKind(sourceTree, 'image')) {
-          const copiedSrc = src && copies.get(src)
-          updateImageProps(duplicate, id, {
-            ...(copiedSrc && { src: copiedSrc }),
-            retainedSources: [],
-          })
-        }
-        clearRetainedPageImages(duplicate)
-        await deps.publishPage(docId, sourcePageId, duplicatePageId)
-        return duplicatePageId
-      }, deps.images),
-      'shared',
-    )
+    return await withCopiedImageSources([sourceTree], async (copies) => {
+      Y.applyUpdate(duplicate, snapshot, LAYOUT_MUTATION_ORIGIN)
+      for (const { id, src } of collectByKind(sourceTree, 'image')) {
+        const copiedSrc = src && copies.get(src)
+        updateImageProps(duplicate, id, {
+          ...(copiedSrc && { src: copiedSrc }),
+          retainedSources: [],
+        })
+      }
+      clearRetainedPageImages(duplicate)
+      await deps.publishPage(docId, sourcePageId, duplicatePageId)
+      return duplicatePageId
+    }, deps.images)
   } catch (cause) {
     if (destinationStarted) {
       await deps.deleteLocalPage(duplicatePageId).catch(() => undefined)

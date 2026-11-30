@@ -26,8 +26,9 @@ import { planFlexToCanvasPositions } from '../layout/layout-transition.ts'
 import { collectByKind } from '../layout/tree-utils.ts'
 import { withCopiedImageSources } from '../images/copy-sources.ts'
 import { collectLocalImageSources } from '../images/image-sources.ts'
-import { deleteUploadedImage, readUploadedImage, uploadImageFile } from '../images/client.ts'
+import { readUploadedImage } from '../images/client.ts'
 import { withImageStorageLock } from '../images/image-storage-lock.ts'
+import type { ImageWriteStorage } from '../images/staged-images.ts'
 import { retainPageImages, retainedPageImageSources } from './retained-page-images.ts'
 import {
   resolveThemeBackground,
@@ -624,7 +625,7 @@ export async function copyNodesToClipboard(
 }
 
 export interface ClipboardPasteOptions {
-  images?: { storeImage: (blob: Blob) => Promise<string>; deleteImage: (src: string) => Promise<void> }
+  images?: ImageWriteStorage
   canCommit?: () => boolean
 }
 
@@ -637,14 +638,23 @@ export async function pasteClipboard(
   if (!clipboard) return []
   const { source, entries, images } = clipboard
 
-  function insert(copies: ReadonlyMap<string, string>): string[] {
+  function getDestinationFrame() {
     if (doc.isDestroyed || options.canCommit?.() === false) {
       throw new Error('The destination page is no longer available.')
     }
-    const parent = findNodeMap(ensureRootFrame(doc), parentId)
+    const root = getRootMap(doc)
+    // A new page can accept a root paste once its images are ready.
+    if (parentId === ROOT_ID && !root.has('id')) return root
+    const parent = findNodeMap(root, parentId)
     if (!parent || parent.get('kind') !== 'frame') {
       throw new Error('The destination frame is no longer available.')
     }
+    return parent
+  }
+
+  function insert(copies: ReadonlyMap<string, string>): string[] {
+    const parent = getDestinationFrame()
+    ensureRootFrame(doc)
     const isCanvas = parent.get('childLayout') === 'canvas'
     const prepared = entries.map((entry) => {
       const plan = planNodeDuplicate(entry.node, {
@@ -676,14 +686,14 @@ export async function pasteClipboard(
   }
 
   if (source === doc) return insert(new Map())
-  const storeImage = options.images?.storeImage ?? uploadImageFile
   return withCopiedImageSources(entries.map(({ node }) => node), insert, {
-    async duplicateImage(src) {
+    beforeCopy: getDestinationFrame,
+    async readImage(src) {
       const blob = images.get(src)
       if (!blob) throw new Error('The copied image is unavailable.')
-      return storeImage(blob)
+      return blob
     },
-    deleteImage: options.images?.deleteImage ?? deleteUploadedImage,
+    storage: options.images,
   })
 }
 
