@@ -173,16 +173,14 @@ interface AnchorGeometry {
  * portaled to document.body (so it renders outside any ancestor's overflow
  * clip) but still needs to sit exactly on top of the element it belongs to. */
 function useAnchorGeometry(
-  anchorRef: React.RefObject<HTMLElement | null>,
+  anchor: HTMLElement | null,
   visible: boolean,
   zoom: number
 ) {
   const [geometry, setGeometry] = useState<AnchorGeometry | null>(null)
 
   useLayoutEffect(() => {
-    if (!visible) return
-    const anchor = anchorRef.current
-    if (!anchor) return
+    if (!visible || !anchor) return
 
     const update = () => {
       const rect = anchor.getBoundingClientRect()
@@ -253,7 +251,7 @@ function useAnchorGeometry(
       mutationObserver.disconnect()
       viewportMutationObserver?.disconnect()
     }
-  }, [anchorRef, visible, zoom])
+  }, [anchor, visible, zoom])
 
   return geometry
 }
@@ -276,17 +274,17 @@ function useAnchorGeometry(
  * forward to the same onStartDrag used for normal in-bounds dragging, so
  * grabbing anywhere the block "would be," visible or not, moves it. */
 function SelectionOutline({
-  anchorRef,
+  anchor,
   visible,
   zoom,
   onStartDrag,
 }: {
-  anchorRef: React.RefObject<HTMLElement | null>
+  anchor: HTMLElement | null
   visible: boolean
   zoom: number
   onStartDrag?: (e: React.PointerEvent) => void
 }) {
-  const geometry = useAnchorGeometry(anchorRef, visible, zoom)
+  const geometry = useAnchorGeometry(anchor, visible, zoom)
   if (!visible || !geometry) return null
   const { rect, isClipped, clipStrips } = geometry
 
@@ -314,7 +312,7 @@ function SelectionOutline({
 
 function NodeControls({
   id,
-  anchorRef,
+  anchor,
   visible,
   zoom,
   onMove,
@@ -328,7 +326,7 @@ function NodeControls({
   onBringIntoView,
 }: {
   id: string
-  anchorRef: React.RefObject<HTMLElement | null>
+  anchor: HTMLElement | null
   visible: boolean
   zoom: number
   onMove: (id: string, direction: 'up' | 'down') => void
@@ -351,7 +349,7 @@ function NodeControls({
   // its parent's box (see AnchorGeometry / useAnchorGeometry above).
   onBringIntoView?: () => void
 }) {
-  const geometry = useAnchorGeometry(anchorRef, visible, zoom)
+  const geometry = useAnchorGeometry(anchor, visible, zoom)
 
   if (!visible || !geometry) return null
   const { rect, isClipped } = geometry
@@ -599,6 +597,13 @@ export function FrameNode({
   } | null>(null)
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
   const elementRef = useRef<HTMLDivElement>(null)
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null)
+  // Editing can remount the block while it stays selected. Publish the new
+  // element after React attaches its ref so the floating controls can observe it.
+  const attachElement = useCallback((element: HTMLDivElement | null) => {
+    elementRef.current = element
+    setAnchor(element)
+  }, [])
   // Sibling boxes for resize-edge snapping, measured once per resize gesture
   // (siblings don't move while THIS node resizes, so there's no need to
   // re-measure on every pointer move) and cleared once the gesture ends --
@@ -1218,7 +1223,7 @@ export function FrameNode({
     const childLayout = node.childLayout ?? 'flex'
     const frameElement = (
       <div
-        ref={elementRef}
+        ref={attachElement}
         data-node-id={node.id}
         className={classNames(
           'scripture-frame',
@@ -1241,7 +1246,7 @@ export function FrameNode({
           <>
             <NodeControls
               id={node.id}
-              anchorRef={elementRef}
+              anchor={anchor}
               visible={showSelectionControls}
               zoom={zoom}
               onMove={onMove}
@@ -1255,7 +1260,7 @@ export function FrameNode({
               onBringIntoView={isCanvasChild ? bringIntoView : undefined}
             />
             <SelectionOutline
-              anchorRef={elementRef}
+              anchor={anchor}
               visible={isSelected}
               zoom={zoom}
               onStartDrag={isCanvasChild ? beginMoveDrag : undefined}
@@ -1368,7 +1373,7 @@ export function FrameNode({
 
   const leafElement = (
     <div
-      ref={elementRef}
+      ref={attachElement}
       data-node-id={node.id}
       className={classNames(
         'scripture-leaf',
@@ -1392,7 +1397,7 @@ export function FrameNode({
     >
       <NodeControls
         id={node.id}
-        anchorRef={elementRef}
+        anchor={anchor}
         visible={showSelectionControls}
         zoom={zoom}
         onMove={onMove}
@@ -1406,7 +1411,7 @@ export function FrameNode({
         onBringIntoView={isCanvasChild ? bringIntoView : undefined}
       />
       <SelectionOutline
-        anchorRef={elementRef}
+        anchor={anchor}
         visible={isSelected}
         zoom={zoom}
         onStartDrag={isCanvasChild ? beginMoveDrag : undefined}

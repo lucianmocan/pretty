@@ -352,7 +352,7 @@ test('trackpad zoom stays anchored at the right scroll boundary', async ({ page 
 test('a free-form code block can be re-entered after switching syntax theme', async ({ page }) => {
   await openFreshDocument(page)
   await page.getByRole('radio', { name: 'Free-form' }).check()
-  await page.getByRole('button', { name: 'Add code block' }).click()
+  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add code block', exact: true }).click()
 
   const codeBlock = page.locator('.scripture-code-leaf')
   const liveEditor = codeBlock.locator('[contenteditable="true"]')
@@ -373,15 +373,18 @@ test('a free-form code block can be re-entered after switching syntax theme', as
 
 test('an out-of-view selection stays beneath the docked editor chrome', async ({ page }) => {
   await openFreshDocument(page)
-  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add code block' }).click()
-  await page.keyboard.press('Escape')
+  await page.getByRole('radio', { name: 'Free-form' }).check()
+  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add code block', exact: true }).click()
 
   const block = page.locator('.scripture-code-leaf')
+  const liveEditor = block.locator('[contenteditable="true"]')
+  await expect(liveEditor).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(liveEditor).toHaveCount(0)
+
   const layersPanel = page.getByRole('complementary', { name: 'Pages and layers' })
   const [blockBox, panelBox] = await Promise.all([block.boundingBox(), layersPanel.boundingBox()])
-  expect(blockBox).not.toBeNull()
-  expect(panelBox).not.toBeNull()
-  if (!blockBox || !panelBox) return
+  if (!blockBox || !panelBox) throw new Error('The code block and layers panel must be visible before dragging')
 
   await page.mouse.move(blockBox.x + blockBox.width / 2, blockBox.y + blockBox.height / 2)
   await page.mouse.down()
@@ -390,28 +393,39 @@ test('an out-of-view selection stays beneath the docked editor chrome', async ({
 
   const outline = page.locator('.scripture-selection-outline')
   await expect(outline).toHaveClass(/is-clipped/)
-  const outlineBox = await outline.boundingBox()
-  expect(outlineBox).not.toBeNull()
-  if (!outlineBox) return
+  const grab = page.locator('.scripture-selection-outline-grab')
+  await expect(grab).toBeVisible()
+  const grabBox = await grab.boundingBox()
+  if (!grabBox) throw new Error('The clipped selection must have a drag surface')
 
   const overlap = {
-    left: Math.max(outlineBox.x, panelBox.x),
-    right: Math.min(outlineBox.x + outlineBox.width, panelBox.x + panelBox.width),
-    top: Math.max(outlineBox.y, panelBox.y),
-    bottom: Math.min(outlineBox.y + outlineBox.height, panelBox.y + panelBox.height),
+    left: Math.max(grabBox.x, panelBox.x),
+    right: Math.min(grabBox.x + grabBox.width, panelBox.x + panelBox.width),
+    top: Math.max(grabBox.y, panelBox.y),
+    bottom: Math.min(grabBox.y + grabBox.height, panelBox.y + panelBox.height),
   }
   expect(overlap.right).toBeGreaterThan(overlap.left)
   expect(overlap.bottom).toBeGreaterThan(overlap.top)
 
-  const panelOwnsOverlap = await page.evaluate(({ x, y }) => {
-    const panel = document.querySelector('.scripture-layers-panel')
-    const topmost = document.elementFromPoint(x, y)
-    return Boolean(panel && topmost && panel.contains(topmost))
-  }, {
+  const y = (overlap.top + overlap.bottom) / 2
+  const panelOwnsOverlap = await layersPanel.evaluate((panel, { x, y }) => (
+    panel.contains(document.elementFromPoint(x, y))
+  ), {
     x: (overlap.left + overlap.right) / 2,
-    y: (overlap.top + overlap.bottom) / 2,
+    y,
   })
   expect(panelOwnsOverlap).toBe(true)
+
+  const panelRight = panelBox.x + panelBox.width
+  const grabRight = grabBox.x + grabBox.width
+  expect(grabRight).toBeGreaterThan(panelRight)
+  const canGrabFromCanvas = await grab.evaluate((surface, { x, y }) => (
+    document.elementFromPoint(x, y) === surface
+  ), {
+    x: (panelRight + grabRight) / 2,
+    y,
+  })
+  expect(canGrabFromCanvas).toBe(true)
 })
 
 test('device fonts can be granted, searched, and applied to text', async ({ page }) => {
