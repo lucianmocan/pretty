@@ -118,3 +118,43 @@ test('deleting a page removes its saved data and image and preserves the other p
   expect(await pageDatabases(page)).not.toContain(secondDatabase)
   expect(await storedImageKeys(page)).toEqual(keptImages)
 })
+
+test('page deletion and image uploads continue while thumbnail storage is stalled', async ({ page }) => {
+  await page.addInitScript(() => {
+    const openDatabase = indexedDB.open.bind(indexedDB)
+    indexedDB.open = (name, version) => {
+      const request = openDatabase(name, version)
+      if (name === 'scripture-preview-cache') {
+        request.addEventListener('success', (event) => {
+          // Leave the thumbnail cache's open promise pending without affecting other databases.
+          event.stopImmediatePropagation()
+          request.result.close()
+        })
+      }
+      return request
+    }
+  })
+  await openBlankDocument(page)
+
+  const pages = page.getByRole('region', { name: 'Pages', exact: true })
+  await pages.getByRole('button', { name: 'Add page', exact: true }).click()
+  const actions = page.getByRole('button', { name: 'Page 2 actions', exact: true })
+  const secondPage = pages.locator('[data-page-id]').filter({ has: actions })
+  const pageId = await secondPage.getAttribute('data-page-id')
+  expect(pageId).toBeTruthy()
+  const database = `scripture:${pageId}`
+  await expect.poll(() => pageDatabases(page)).toContain(database)
+
+  await actions.click()
+  await page.getByRole('menuitem', { name: 'Delete page', exact: true }).click()
+  await page.getByRole('alertdialog', { name: 'Delete this page?' })
+    .getByRole('button', { name: 'Delete page', exact: true }).click()
+  await expect(secondPage).toHaveCount(0)
+  await expect.poll(() => pageDatabases(page)).not.toContain(database)
+  await expect.poll(() => page.evaluate(() => {
+    return JSON.parse(localStorage.getItem('scripture:documents') ?? '{}').pendingPageDeletions
+  }), { message: 'The page deletion queue should clear while thumbnail storage is stalled' }).toEqual([])
+
+  await uploadImage(page, 'Image added after deletion', bluePixel)
+  expect(await storedImageKeys(page)).toHaveLength(1)
+})

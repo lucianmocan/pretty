@@ -51,7 +51,8 @@ const browserDeletionDependencies: PageDeletionDependencies = {
 async function cleanupPage(pageId: string): Promise<void> {
   clearLayoutTreeCache(pageId)
   await deletePageResources(pageId, browserDeletionDependencies)
-  await clearPagePreview(pageId)
+  // The thumbnail cache can finish clearing after the image-storage lock is released.
+  void clearPagePreview(pageId)
 }
 
 export function retryPendingPageDeletions(): void {
