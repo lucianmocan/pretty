@@ -190,8 +190,8 @@ export interface LayoutNode {
   // aspect ratio. Older documents omit this and intentionally default to
   // locked so image and rendered-PDF frames continue to match their media.
   aspectRatioLocked?: boolean
-  // Prior uploads still reachable through Yjs undo. They remain owned by
-  // this page until the page/document resource cleanup can delete them.
+  // Older pages stored prior uploads on the image layer. New history
+  // references are recorded in the page's retained image map.
   retainedSources?: string[]
   opacity?: number
   brightness?: number

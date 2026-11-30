@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
+import { deletePageResources } from '../lib/documents/delete-resources.ts'
 import { replaceImageSource } from '../lib/editor/replace-image-source.ts'
 import { findNode } from '../lib/layout/tree-utils.ts'
 import { LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
 import { pageImageSources, seedRootFrame, toPlainTree, updateImageProps, updateNodeLabel } from '../lib/yjs/layout-store.ts'
+import { retainedPageImageSources } from '../lib/yjs/retained-page-images.ts'
 
 const blob = new Blob(['new pixels'])
 
@@ -40,6 +42,8 @@ test('a manual replacement resets the crop and undoes separately from the previo
   assert.equal(await replaceImageSource(doc, undoManager, { ...request, resetCrop: true }), true)
   assert.equal(image().src, 'local:new')
   assert.equal(image().alt, 'Description')
+  assert.deepEqual(image().retainedSources, [])
+  assert.deepEqual([...retainedPageImageSources(doc)], ['local:original', 'local:new'])
   assert.deepEqual([image().cropX, image().cropY, image().cropWidth, image().cropHeight], [0, 0, 1, 1])
   assert.deepEqual([image().intrinsicWidth, image().intrinsicHeight], [0, 0])
   assert.ok(undoManager.undo())
@@ -59,6 +63,41 @@ test('a generated image keeps the existing crop and can be undone', async (t) =>
   assert.deepEqual([image().cropX, image().cropWidth, image().intrinsicWidth], [0.2, 0.5, 300])
   assert.ok(undoManager.undo())
   assert.equal(image().src, 'local:original')
+})
+
+test('deleting a page keeps a shared image needed by Redo until the last page is deleted', async (t) => {
+  const { doc, undoManager, assets, image, request } = createImage(t)
+  const legacyPage = new Y.Doc()
+  t.after(() => legacyPage.destroy())
+
+  assert.equal(await replaceImageSource(doc, undoManager, request), true)
+  seedRootFrame(legacyPage, { children: [{
+    id: 'shared-image', kind: 'image', src: 'local:new', retainedSources: ['local:legacy-retired'],
+  }] })
+  assets.set('local:legacy-retired', new Blob(['prior pixels']))
+  assert.ok(undoManager.undo())
+  assert.equal(image().src, 'local:original')
+
+  await deletePageResources('legacy-page', {
+    loadImageSources: async () => pageImageSources(legacyPage),
+    loadProtectedImageSources: async () => pageImageSources(doc),
+    deleteImage: request.storage.deleteImage,
+    deleteLocalPage: async () => legacyPage.destroy(),
+  })
+
+  assert.equal(assets.has('local:legacy-retired'), false)
+  assert.ok(undoManager.redo())
+  assert.equal(image().src, 'local:new')
+  assert.equal(await assets.get('local:new')?.text(), 'new pixels')
+
+  assert.ok(undoManager.undo())
+  await deletePageResources('last-page', {
+    loadImageSources: async () => pageImageSources(doc),
+    loadProtectedImageSources: async () => new Set(),
+    deleteImage: request.storage.deleteImage,
+    deleteLocalPage: async () => doc.destroy(),
+  })
+  assert.equal(assets.size, 0)
 })
 
 test('releases a saved result when the source changed while saving', async (t) => {

@@ -46,8 +46,10 @@ function transactInUndoStep(doc: Y.Doc, undoManager: Y.UndoManager | undefined, 
   }
 }
 
+/** Files owned by a page, including edits reachable through Undo or Redo. */
 export function pageImageSources(doc: Y.Doc): Set<string> {
   const tree = toPlainTree(doc)
+  // Older pages can still have references stored only on image layers.
   const all = collectLocalImageSources(tree ? [tree] : [])
   for (const src of retainedPageImageSources(doc)) all.add(src)
   return all

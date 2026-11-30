@@ -18,26 +18,24 @@ export async function replaceImageSource(
   undoManager: UndoManager,
   { nodeId, expectedSrc, blob, resetCrop, canCommit, storage }: ImageReplacement,
 ): Promise<boolean> {
-  function currentImage() {
-    if (doc.isDestroyed || canCommit?.() === false) return null
+  function hasExpectedImage() {
+    if (doc.isDestroyed || canCommit?.() === false) return false
     const tree = toPlainTree(doc)
     const node = tree && findNode(tree, nodeId)
-    return node?.kind === 'image' && node.src === expectedSrc ? node : null
+    return node?.kind === 'image' && node.src === expectedSrc
   }
 
   const stale = new Error('The image changed while saving.')
   try {
     return await withStagedImages(async (stage) => {
-      if (!currentImage()) return false
+      if (!hasExpectedImage()) return false
       const src = await stage(blob)
-      const current = currentImage()
-      if (!current) throw stale
+      if (!hasExpectedImage()) throw stale
 
       undoManager.stopCapturing()
       try {
         const applied = updateImageProps(doc, nodeId, {
           src,
-          retainedSources: [...new Set([...(current.retainedSources ?? []), expectedSrc])],
           ...(resetCrop && { cropX: 0, cropY: 0, cropWidth: 1, cropHeight: 1, intrinsicWidth: 0, intrinsicHeight: 0 }),
         })
         if (!applied) throw stale
