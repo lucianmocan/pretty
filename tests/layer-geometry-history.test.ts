@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as Y from 'yjs'
+import type { NodeGeometry } from '../lib/layout/geometry.ts'
 import { findNode } from '../lib/layout/tree-utils.ts'
 import type { LayoutNode } from '../lib/layout/types'
-import { LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
-import { seedRootFrame, toPlainTree, updateNodeGeometry, updateNodeLabel, updateNodePositions } from '../lib/yjs/layout-store.ts'
+import { setStaticBlockContent, staticBlockJSON } from '../lib/tiptap/static-block-document.ts'
+import { blockFragmentName, LAYOUT_MUTATION_ORIGIN } from '../lib/yjs/doc-store.ts'
+import {
+  groupNodes, ROOT_ID, seedRootFrame, toPlainTree, ungroupNode, updateNodeGeometry, updateNodeLabel, updateNodePositions,
+} from '../lib/yjs/layout-store.ts'
 
 function createPage(t: TestContext, children: LayoutNode[]) {
   const doc = new Y.Doc()
@@ -59,4 +63,93 @@ test('undoing a near-edge resize restores both size and position apart from the 
   assert.ok(undoManager.redo())
   assert.ok(undoManager.redo())
   assert.deepEqual(geometry(), { x: 30, y: 35, width: 120, height: 80 })
+})
+
+test('group and ungroup preserve positions and content in separate undo steps', (t) => {
+  const { doc, undoManager } = createPage(t, [
+    { id: 'behind', kind: 'frame' },
+    { id: 'text', kind: 'text', x: 40, y: 70 },
+    { id: 'photo', kind: 'image', x: 90, y: 50, src: 'local:photo', cropX: 0.2, cropWidth: 0.7 },
+    { id: 'above', kind: 'frame' },
+  ])
+  const measured = {
+    text: { id: 'text', parentId: ROOT_ID, x: 40, y: 70, width: 120, height: 60 },
+    photo: { id: 'photo', parentId: ROOT_ID, x: 90, y: 50, width: 80, height: 90 },
+  }
+  const text = doc.getXmlFragment(blockFragmentName('text'))
+  setStaticBlockContent(text, {
+    type: 'doc',
+    content: [{
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'Keep the formatting', marks: [{ type: 'bold' }] }],
+    }],
+  })
+  const formatted = staticBlockJSON(text)
+  const tree = () => toPlainTree(doc)!
+  const beforeRename = tree()
+  updateNodeLabel(doc, 'behind', 'Keep this rename')
+  const ungrouped = tree()
+
+  const groupId = groupNodes(doc, undoManager, ['photo', 'text', 'photo'], measured)
+  assert.ok(groupId)
+  const grouped = tree()
+  assert.deepEqual(grouped.children?.map(({ id }) => id), ['behind', groupId, 'above'])
+  const group = findNode(grouped, groupId)!
+  assert.deepEqual([group.x, group.y, group.width, group.height], [40, 50, 130, 90])
+  assert.deepEqual(group.children?.map(({ id, x, y }) => [id, x, y]), [['text', 0, 20], ['photo', 50, 0]])
+  const photo = findNode(group, 'photo')!
+  assert.deepEqual([photo.src, photo.cropX, photo.cropWidth], ['local:photo', 0.2, 0.7])
+  assert.deepEqual(staticBlockJSON(text), formatted)
+
+  ungroupNode(doc, undoManager, groupId)
+  assert.deepEqual(tree(), ungrouped)
+  for (const expected of [grouped, ungrouped, beforeRename]) {
+    assert.ok(undoManager.undo())
+    assert.deepEqual(tree(), expected)
+    assert.deepEqual(staticBlockJSON(text), formatted)
+  }
+  for (const expected of [ungrouped, grouped, ungrouped]) {
+    assert.ok(undoManager.redo())
+    assert.deepEqual(tree(), expected)
+    assert.deepEqual(staticBlockJSON(text), formatted)
+  }
+})
+
+test('a group of nonadjacent layers stays at the frontmost selected layer', (t) => {
+  const { doc, undoManager } = createPage(t, [
+    { id: 'back', kind: 'text', x: 20, y: 30 },
+    { id: 'middle', kind: 'frame' },
+    { id: 'front', kind: 'text', x: 30, y: 40 },
+    { id: 'above', kind: 'frame' },
+  ])
+  const measured = {
+    back: { id: 'back', parentId: ROOT_ID, x: 20, y: 30, width: 100, height: 60 },
+    front: { id: 'front', parentId: ROOT_ID, x: 30, y: 40, width: 100, height: 60 },
+  }
+  const groupId = groupNodes(doc, undoManager, ['front', 'back'], measured)
+  assert.ok(groupId)
+  assert.deepEqual(toPlainTree(doc)?.children?.map(({ id }) => id), ['middle', groupId, 'above'])
+  assert.ok(undoManager.undo())
+  assert.deepEqual(toPlainTree(doc)?.children?.map(({ id }) => id), ['back', 'middle', 'front', 'above'])
+})
+
+test('group rejects incomplete or stale measurements without changing the page or history', (t) => {
+  const { doc, undoManager } = createPage(t, [
+    { id: 'one', kind: 'text' },
+    { id: 'two', kind: 'text' },
+  ])
+  const measured: Record<string, NodeGeometry> = {
+    one: { id: 'one', parentId: ROOT_ID, x: 24, y: 24, width: 100, height: 60 },
+  }
+  updateNodeLabel(doc, 'one', 'Keep this edit for redo')
+  assert.ok(undoManager.undo())
+  const before = Y.encodeStateAsUpdate(doc)
+
+  assert.equal(groupNodes(doc, undoManager, ['one', 'two'], measured), null)
+  measured.two = { id: 'two', parentId: 'old-parent', x: 40, y: 40, width: 100, height: 60 }
+  assert.equal(groupNodes(doc, undoManager, ['one', 'two'], measured), null)
+  assert.deepEqual(Y.encodeStateAsUpdate(doc), before)
+  assert.equal(undoManager.undoStack.length, 0)
+  assert.ok(undoManager.redo())
+  assert.equal(findNode(toPlainTree(doc)!, 'one')?.label, 'Keep this edit for redo')
 })

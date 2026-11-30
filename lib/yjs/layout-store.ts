@@ -937,27 +937,25 @@ export function updateNodeGeometry(
  */
 export function groupNodes(
   doc: Y.Doc,
-  rawIds: string[],
+  undoManager: Y.UndoManager,
+  rawIds: readonly string[],
   measured: Readonly<Record<string, NodeGeometry>>
 ): string | null {
-  // Deduped defensively -- a duplicate id would otherwise resolve to the
-  // SAME index twice in sortedIndices below, and the second delete(index, 1)
-  // would remove whatever unrelated sibling shifted into that slot after
-  // the first delete, silently dropping a node that was never selected.
-  // Not reachable through the shipped UI today (callers dedupe selectedIds
-  // already), but a real latent gap for any future caller that doesn't.
+  if (doc.isDestroyed) return null
   const ids = [...new Set(rawIds)]
   if (ids.length < 2) return null
-  const root = ensureRootFrame(doc)
+  const root = getRootMap(doc)
   const infos = ids.map((id) => findParentInfo(root, id)).filter((i): i is ParentInfo => i !== null)
   if (infos.length !== ids.length) return null
-  const { children } = infos[0]
+  const { parent, children } = infos[0]
+  if (parent.get('childLayout') !== 'canvas') return null
   if (!infos.every((i) => i.children === children)) return null
+  if (ids.some((id) => measured[id]?.parentId !== parent.get('id'))) return null
 
-  const plainNodes = infos
-    .map((i) => i.children.get(i.index).toJSON() as LayoutNode)
-    .filter((n) => n.x != null && n.y != null)
-  if (plainNodes.length !== ids.length) return null
+  // The sibling order determines which layer paints on top.
+  const indices = infos.map(({ index }) => index).sort((a, b) => a - b)
+  const plainNodes = indices.map((index) => children.get(index).toJSON() as LayoutNode)
+  if (plainNodes.some(({ x, y }) => x == null || y == null)) return null
 
   const bounds = computeGroupBounds(ids, measured)
   if (!bounds) return null
@@ -979,21 +977,21 @@ export function groupNodes(
   }
   const groupMap = buildYNode(groupPlain)
 
-  doc.transact(() => {
+  transactInUndoStep(doc, undoManager, () => {
     // Delete highest index first so earlier indices stay valid mid-loop.
-    const sortedIndices = infos.map((i) => i.index).sort((a, b) => b - a)
-    for (const index of sortedIndices) children.delete(index, 1)
-    children.push([groupMap])
-  }, LAYOUT_MUTATION_ORIGIN)
+    const last = indices.length - 1
+    for (let i = last; i >= 0; i--) children.delete(indices[i], 1)
+    // Keep the group at the frontmost selected layer's former stacking position.
+    children.insert(indices[last] - last, [groupMap])
+  })
   return groupId
 }
 
 /** Reverses groupNodes: unwraps a group frame's children back into its
  * parent, each child's x/y rewritten back to the parent's coordinate space. */
-export function ungroupNode(doc: Y.Doc, groupId: string) {
-  if (groupId === ROOT_ID) return
-  const root = ensureRootFrame(doc)
-  const info = findParentInfo(root, groupId)
+export function ungroupNode(doc: Y.Doc, undoManager: Y.UndoManager, groupId: string) {
+  if (doc.isDestroyed || groupId === ROOT_ID) return
+  const info = findParentInfo(getRootMap(doc), groupId)
   if (!info) return
   const groupNode = info.children.get(info.index)
   if (groupNode.get('kind') !== 'frame') return
@@ -1004,12 +1002,12 @@ export function ungroupNode(doc: Y.Doc, groupId: string) {
     ...child,
     x: child.x != null ? child.x + originX : child.x,
     y: child.y != null ? child.y + originY : child.y,
-  }))
+  })).map(buildYNode)
 
-  doc.transact(() => {
+  transactInUndoStep(doc, undoManager, () => {
     info.children.delete(info.index, 1)
-    info.children.insert(info.index, restoredChildren.map(buildYNode))
-  }, LAYOUT_MUTATION_ORIGIN)
+    info.children.insert(info.index, restoredChildren)
+  })
 }
 
 // Callouts are stored as a plain JSON array value on the owning frame (see

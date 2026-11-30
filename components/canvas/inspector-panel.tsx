@@ -689,8 +689,7 @@ function MultiSelectPanel({
   }
 
   function handleGroup() {
-    measureAll()
-    const groupId = groupNodes(doc, selectedIds, geometryRecord(geometry, selectedIds))
+    const groupId = groupNodes(doc, getUndoManager(docId), selectedIds, geometryRecord(measureAll(), selectedIds))
     if (groupId) onSelectionChange([groupId])
   }
 
@@ -2121,7 +2120,7 @@ export function InspectorPanel({
                     </Button>
                   )}
                   {canUngroup && (
-                    <Button variant="ghost" size="sm" onClick={() => ungroupNode(doc, node.id)}>
+                    <Button variant="ghost" size="sm" onClick={() => ungroupNode(doc, getUndoManager(docId), node.id)}>
                       <Ungroup /> Ungroup
                     </Button>
                   )}
