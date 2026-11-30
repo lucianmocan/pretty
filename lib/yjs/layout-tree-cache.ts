@@ -1,5 +1,6 @@
 import { getUndoManager, getYDoc, type DocEntry } from './doc-store.ts'
 import { ensureRootFrame, toPlainTree } from './layout-store.ts'
+import { startPageVersionHistory } from './page-version-history.ts'
 import type { LayoutNode } from '@/lib/layout/types'
 
 type LayoutRoot = ReturnType<typeof ensureRootFrame>
@@ -101,5 +102,8 @@ export function createLayoutTreeCache(deps: LayoutTreeCacheDependencies) {
 
 export const { getLayoutTreeStore, preloadLayoutTree, clearLayoutTreeCache } = createLayoutTreeCache({
   loadPage: getYDoc,
-  initializeHistory: getUndoManager,
+  initializeHistory(pageId) {
+    const undoManager = getUndoManager(pageId)
+    startPageVersionHistory(undoManager.doc, undoManager)
+  },
 })

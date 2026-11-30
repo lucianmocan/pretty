@@ -1,7 +1,7 @@
 import * as Y from 'yjs'
 import type { JSONContent } from '@tiptap/core'
 import { blockFragmentName, LAYOUT_MAP, LAYOUT_MUTATION_ORIGIN } from './doc-store.ts'
-import { staticBlockJSON, setStaticBlockContent } from '@/lib/tiptap/static-block-document.ts'
+import { prepareStaticBlockContent, staticBlockJSON, setStaticBlockContent } from '@/lib/tiptap/static-block-document.ts'
 import {
   DEFAULT_FRAME_PROPS,
   DEFAULT_ROOT_FRAME_PROPS,
@@ -131,6 +131,58 @@ export function toPlainTree(doc: Y.Doc): LayoutNode | null {
     tree.backgroundAuto = false
   }
   return tree
+}
+
+export interface PageSnapshot {
+  tree: LayoutNode
+  content: Record<string, JSONContent>
+}
+
+export function capturePageSnapshot(doc: Y.Doc): PageSnapshot | null {
+  const tree = toPlainTree(doc)
+  if (!tree) return null
+  const blocks = [...collectByKind(tree, 'code'), ...collectByKind(tree, 'text')]
+  const content = Object.fromEntries(blocks.map(({ id }) => [
+    id, staticBlockJSON(doc.getXmlFragment(blockFragmentName(id))),
+  ]))
+  return structuredClone({ tree, content })
+}
+
+function restoreSnapshotNode(node: LayoutNode): Y.Map<unknown> {
+  const { children, ...fields } = node
+  const map = new Y.Map<unknown>(Object.entries(structuredClone(fields)))
+  if (children) {
+    const nested = new Y.Array<Y.Map<unknown>>()
+    nested.push(children.map(restoreSnapshotNode))
+    map.set('children', nested)
+  }
+  return map
+}
+
+export function restorePageSnapshot(doc: Y.Doc, undoManager: Y.UndoManager, snapshot: PageSnapshot) {
+  const root = getRootMap(doc)
+  const children = root.get('children') as Y.Array<Y.Map<unknown>>
+  const { children: snapshotChildren = [], ...fields } = structuredClone(snapshot.tree)
+  const nodes = snapshotChildren.map(restoreSnapshotNode)
+  const contentEdits = Object.entries(snapshot.content).flatMap(([id, content]) => {
+    const fragment = doc.getXmlFragment(blockFragmentName(id))
+    return JSON.stringify(staticBlockJSON(fragment)) === JSON.stringify(content)
+      ? []
+      : [prepareStaticBlockContent(fragment, content)]
+  })
+
+  retainPageImages(doc, [...pageImageSources(doc), ...collectLocalImageSources([snapshot.tree])])
+  transactInUndoStep(doc, undoManager, () => {
+    for (const key of root.keys()) {
+      if (key !== 'children' && !Object.hasOwn(fields, key)) root.delete(key)
+    }
+    for (const [key, value] of Object.entries(fields)) {
+      if (JSON.stringify(root.get(key)) !== JSON.stringify(value)) root.set(key, value)
+    }
+    children.delete(0, children.length)
+    children.push(nodes)
+    for (const applyContent of contentEdits) applyContent()
+  })
 }
 
 function setFrameFields(map: Y.Map<unknown>, props: FrameProps) {
@@ -536,11 +588,8 @@ export function duplicateNodes(doc: Y.Doc, undoManager: Y.UndoManager, ids: read
   return prepared.map(({ plan }) => plan.node.id)
 }
 
-// In-app clipboard for Cmd/Ctrl+C/X/V on canvas nodes -- deliberately not the
-// system clipboard (no HTML/plain-text representation would round-trip a
-// node's layout + rich text faithfully); this only needs to support copy and
-// paste within the same running session, same as most canvas/design apps'
-// internal object clipboards.
+// The system clipboard holds an identifier for these in-memory snapshots.
+// Keeping the rich content and blobs here allows repeated layer pastes.
 //
 // Each entry keeps the ORIGINAL (unmodified) node snapshot plus its content
 // captured as plain ProseMirror JSON, keyed by their ORIGINAL ids -- not
@@ -557,24 +606,26 @@ interface ClipboardEntry {
   content: Map<string, JSONContent>
 }
 interface ClipboardSnapshot {
+  clipboardId?: string
   source: Y.Doc
   entries: ClipboardEntry[]
   images: ReadonlyMap<string, Blob>
 }
 
 let nodeClipboard: ClipboardSnapshot | null = null
-let pendingClipboard: Promise<ClipboardSnapshot> | null = null
+let pendingClipboard: { clipboardId?: string; snapshot: Promise<ClipboardSnapshot> } | null = null
 
-export function hasClipboardContent(): boolean {
-  return pendingClipboard !== null || nodeClipboard !== null
+export function hasClipboardContent(clipboardId: string): boolean {
+  return pendingClipboard?.clipboardId === clipboardId || nodeClipboard?.clipboardId === clipboardId
 }
 
 export async function copyNodesToClipboard(
   doc: Y.Doc,
   ids: string[],
-  { readImage = readUploadedImage, onCopied }: {
+  { readImage = readUploadedImage, onCopied, clipboardId }: {
     readImage?: (src: string) => Promise<Blob>
     onCopied?: () => void
+    clipboardId?: string
   } = {},
 ): Promise<boolean> {
   const root = ensureRootFrame(doc)
@@ -605,15 +656,18 @@ export async function copyNodesToClipboard(
   const images = new Map<string, Blob>()
   async function captureImages(): Promise<ClipboardSnapshot> {
     for (const src of sources) images.set(src, await readImage(src))
-    return { source: doc, entries, images }
+    return { clipboardId, source: doc, entries, images }
   }
 
   // Keep Blob handles in this tab's clipboard. Purging a source page can
   // remove its IndexedDB entries as soon as this read finishes.
-  const capture = sources.size ? withImageStorageLock(captureImages, 'shared') : captureImages()
+  const capture = {
+    clipboardId,
+    snapshot: sources.size ? withImageStorageLock(captureImages, 'shared') : captureImages(),
+  }
   pendingClipboard = capture
   try {
-    const snapshot = await capture
+    const snapshot = await capture.snapshot
     if (pendingClipboard !== capture) return false
     nodeClipboard = snapshot
     onCopied?.()
@@ -629,6 +683,7 @@ export async function copyNodesToClipboard(
 export interface ClipboardPasteOptions {
   images?: ImageWriteStorage
   canCommit?: () => boolean
+  clipboardId?: string
 }
 
 export async function pasteClipboard(
@@ -636,8 +691,11 @@ export async function pasteClipboard(
   parentId: string,
   options: ClipboardPasteOptions & { undoManager?: Y.UndoManager } = {},
 ): Promise<string[]> {
-  const clipboard = pendingClipboard ? await pendingClipboard : nodeClipboard
-  if (!clipboard) return []
+  const { clipboardId } = options
+  const clipboard = pendingClipboard && (!clipboardId || pendingClipboard.clipboardId === clipboardId)
+    ? await pendingClipboard.snapshot
+    : nodeClipboard
+  if (!clipboard || (clipboardId && clipboard.clipboardId !== clipboardId)) return []
   const { source, entries, images } = clipboard
 
   function getDestinationFrame() {

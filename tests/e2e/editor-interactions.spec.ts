@@ -154,6 +154,185 @@ test('the history buttons restore a frame position after a drag or keyboard move
   await expect.poll(position).toEqual(dragged)
 })
 
+test('version history previews another page and restores it as an undoable edit', async ({ page }) => {
+  await openFreshDocument(page)
+  await page.getByRole('button', { name: 'Add text block', exact: true }).click()
+  const canvas = page.locator('.scripture-cached-canvas-page:not([hidden])')
+  const editor = canvas.locator('.scripture-text-editor')
+  await expect(editor).toBeFocused()
+  await page.keyboard.insertText('First draft')
+
+  const versionButton = page.getByRole('button', { name: 'Version history', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Version history' })
+  const timeline = dialog.getByRole('complementary', { name: 'Versions' })
+  const pageOneEdits = timeline.getByRole('button', { name: /Page 1 Edited page/ })
+  await versionButton.click()
+  await expect(pageOneEdits).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  await expect(editor).toHaveAttribute('contenteditable', 'true')
+  await editor.selectText()
+  await page.keyboard.insertText('Second draft')
+  await expect(editor).toHaveText('Second draft')
+  await page.getByRole('button', { name: 'Add page', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+
+  await versionButton.click()
+  await expect(pageOneEdits).toHaveCount(2)
+  await pageOneEdits.first().click()
+  const preview = dialog.getByRole('region', { name: 'Page preview' })
+  await expect(preview.getByText('Second draft', { exact: true })).toBeVisible()
+  await expect(preview.locator('[data-version-change="changed"]')).toHaveCount(1)
+  await dialog.getByRole('button', { name: 'Before', exact: true }).click()
+  await expect(preview.getByText('First draft', { exact: true })).toBeVisible()
+
+  await pageOneEdits.last().click()
+  await dialog.getByRole('button', { name: 'Restore version', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(editor).toHaveText('First draft')
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(editor).toHaveText('Second draft')
+  await expect(page.locator('.scripture-save-status')).toHaveText('Saved')
+  await page.reload()
+  await versionButton.click()
+  await expect(pageOneEdits).toHaveCount(2)
+  await expect(timeline.getByRole('button', { name: /Page 1 Restored version/ })).toBeVisible()
+  await expect(timeline.getByRole('button', { name: /Page 1 Undo/ })).toBeVisible()
+})
+
+test('version history keeps the displayed page while the next preview loads', async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 700 })
+  await openFreshDocument(page)
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Add image or PDF', exact: true }).click(),
+  ])
+  await chooser.setFiles({
+    name: 'History image.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="white"/></svg>'),
+  })
+  const canvas = page.locator('.scripture-cached-canvas-page:not([hidden])')
+  await expect(canvas.locator('img.scripture-image')).toHaveJSProperty('naturalWidth', 320)
+  await page.evaluate(() => {
+    const decode = HTMLImageElement.prototype.decode
+    const released = new Promise<void>((resolve) => {
+      window.addEventListener('test:release-preview-image', () => resolve(), { once: true })
+    })
+    HTMLImageElement.prototype.decode = function () {
+      return this.isConnected ? decode.call(this) : released.then(() => decode.call(this))
+    }
+
+    let heldImage: HTMLImageElement | undefined
+    function holdPreviewLoad(event: Event) {
+      const target = event.target
+      if (!(target instanceof HTMLImageElement) || !target.closest('.scripture-version-preview')) return
+      event.stopImmediatePropagation()
+      heldImage = target
+      target.dataset.testLoadHeld = 'true'
+    }
+    document.addEventListener('load', holdPreviewLoad, true)
+    window.addEventListener('test:release-preview-load', () => {
+      document.removeEventListener('load', holdPreviewLoad, true)
+      heldImage?.dispatchEvent(new Event('load'))
+    }, { once: true })
+  })
+
+  const history = page.getByRole('group', { name: 'Page history' })
+  await history.getByRole('button', { name: 'Version history' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Version history' })
+  const preview = dialog.getByRole('region', { name: 'Page preview' })
+  const previewImage = preview.locator('img.scripture-image')
+  await expect(preview.getByRole('status')).toHaveText('Loading preview')
+  await expect(previewImage).toBeHidden()
+
+  await dialog.getByRole('button', { name: 'Before', exact: true }).click()
+  await expect(preview).toHaveAttribute('aria-busy', 'false')
+  await expect(previewImage).toHaveCount(0)
+  const visiblePage = preview.locator('.scripture-canvas-root:visible')
+  await visiblePage.evaluate((element) => element.setAttribute('data-test-displayed', 'before'))
+  await dialog.getByRole('button', { name: 'After', exact: true }).click()
+  await expect(visiblePage).toHaveAttribute('data-test-displayed', 'before')
+
+  const timeline = dialog.getByRole('complementary', { name: 'Versions' })
+  await timeline.getByRole('button', { name: /Page 1 Starting version/ }).click()
+  await expect(preview).toHaveAttribute('aria-busy', 'false')
+  await visiblePage.evaluate((element) => element.setAttribute('data-test-displayed', 'starting'))
+  await timeline.getByRole('button', { name: /Page 1 Edited page/ }).click()
+  await expect(dialog.getByRole('button', { name: 'After', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const loading = preview.getByRole('status')
+  await expect(loading).toHaveCSS('backdrop-filter', 'blur(4px)')
+  await expect(loading).toHaveCSS('opacity', '1')
+  await expect(visiblePage).toHaveAttribute('data-test-displayed', 'starting')
+
+  await page.evaluate(() => window.dispatchEvent(new Event('test:release-preview-image')))
+  await expect(previewImage).toHaveAttribute('data-test-load-held', 'true')
+  await page.evaluate(async () => {
+    // Give layout and its resize observer time to settle with the image load still held.
+    await document.fonts.ready
+    for (let frame = 0; frame < 3; frame += 1) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    }
+  })
+  await expect(previewImage).toBeHidden()
+  await expect(visiblePage).toHaveAttribute('data-test-displayed', 'starting')
+  await expect(loading).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('test:release-preview-load')))
+  await expect(loading).toBeHidden()
+  await expect(preview.locator('[data-test-displayed]')).toHaveCount(0)
+  await expect(previewImage).toBeVisible()
+  const highlight = preview.locator('[data-version-image-change][data-version-change="added"]')
+  await expect(highlight).toBeVisible()
+  const { displayedStroke, shadow } = await highlight.evaluate((element) => {
+    const surface = element.closest('.scripture-canvas-root')?.parentElement
+    if (!surface) throw new Error('Could not find the scaled page')
+    const scale = new DOMMatrixReadOnly(getComputedStyle(surface).transform).a
+    const stroke = getComputedStyle(element, '::after')
+    return { displayedStroke: parseFloat(stroke.borderTopWidth) * scale, shadow: stroke.boxShadow }
+  })
+  expect(displayedStroke).toBeCloseTo(2, 0)
+  expect(shadow).toBe('none')
+
+  await page.keyboard.press('Escape')
+  const divider = history.locator('button[aria-label="Redo"] + .scripture-canvas-controls-divider')
+  const zoomDivider = page.locator('.scripture-zoom-controls .scripture-canvas-controls-divider')
+  await expect(divider).toBeVisible()
+  for (const property of ['width', 'height', 'background-color', 'margin-inline-start', 'margin-inline-end']) {
+    const zoomValue = await zoomDivider.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property)
+    await expect(divider).toHaveCSS(property, zoomValue)
+  }
+})
+
+test('version history restores focus without reopening its tooltip', async ({ page }) => {
+  await openFreshDocument(page)
+  const versionButton = page.getByRole('button', { name: 'Version history', exact: true })
+  const tooltip = page.getByRole('tooltip', { name: 'Version history', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Version history' })
+
+  await versionButton.hover()
+  await expect(tooltip).toBeVisible()
+  await versionButton.click()
+  const startingVersion = dialog.getByRole('button', { name: /Starting version/ })
+  await startingVersion.click()
+  await expect(startingVersion).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(versionButton).toBeFocused()
+  await expect(tooltip).toBeHidden()
+
+  await page.keyboard.press('Tab')
+  await expect(versionButton).not.toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(versionButton).toBeFocused()
+  await expect(tooltip).toBeVisible()
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(versionButton).toBeFocused()
+  await expect(tooltip).toBeHidden()
+})
+
 test('Layers selection, rename, duplicate, and delete stay synchronized', async ({ page }) => {
   await openFreshDocument(page)
   await page.getByRole('button', { name: 'Add code block', exact: true }).click()
@@ -179,6 +358,29 @@ test('Layers selection, rename, duplicate, and delete stay synchronized', async 
   await page.keyboard.press('Delete')
   await expect(layerItems).toHaveCount(2)
   await expect(codeBlocks).toHaveText([code])
+})
+
+test('canvas paste uses newer clipboard text after copying a layer', async ({ page }) => {
+  await openFreshDocument(page)
+  await page.getByRole('button', { name: 'Add code block', exact: true }).click()
+  const canvas = page.locator('.scripture-cached-canvas-page:not([hidden])')
+  const code = canvas.locator('.scripture-code-editor')
+  await expect(code).toBeFocused()
+  await page.keyboard.insertText('print("copied layer")')
+  await page.keyboard.press('Escape')
+
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(code).toHaveCount(2)
+
+  const name = page.getByRole('textbox', { name: 'Document name' })
+  await name.selectText()
+  await page.keyboard.press('ControlOrMeta+c')
+  await name.blur()
+  await page.keyboard.press('ControlOrMeta+v')
+
+  await expect(canvas.locator('.scripture-text-editor')).toHaveText('Interaction test')
+  await expect(code).toHaveCount(2)
 })
 
 test('zoom controls and keyboard zoom shortcuts update the canvas scale', async ({ page }) => {

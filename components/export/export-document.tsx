@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { JSONContent } from '@tiptap/core'
 import { renderToReactElement } from '@tiptap/static-renderer'
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
 import type * as Y from 'yjs'
@@ -19,7 +20,7 @@ import {
 } from '@/lib/presets/custom-syntax-themes'
 import { baseExtensions } from '@/lib/tiptap/extensions'
 import { blockFragmentName } from '@/lib/yjs/doc-store'
-import { ROOT_ID } from '@/lib/yjs/layout-store'
+import { ROOT_ID, type PageSnapshot } from '@/lib/yjs/layout-store'
 import type { SyntaxStyleRange } from '@/lib/shiki/token-types'
 import { plainTextFromDocument, withSyntaxRanges } from '@/lib/tiptap/syntax-document'
 import { codeLineFontSizes } from '@/lib/tiptap/line-font-sizes'
@@ -29,8 +30,15 @@ import { textBlockStyle } from '@/lib/layout/text-style'
 import type { PageNumberSettings } from '@/lib/documents/manifest'
 import { CanvasPageNumber } from '@/components/canvas/canvas-page-number'
 import { LocalImageVisual } from '@/components/export/local-image-visual'
+import type { PageVersionChange } from '@/lib/documents/page-version-diff'
 
 export type ExportSyntaxSnapshots = Record<string, SyntaxStyleRange[]>
+type ReadBlockContent = (id: string) => JSONContent
+interface SnapshotPreviewOptions {
+  highlights: ReadonlyMap<string, PageVersionChange['kind']>
+  imageUrls: ReadonlyMap<string, string>
+  onImageSettled: (id: string) => void
+}
 
 function canvasPositionStyle(node: LayoutNode, isRoot: boolean, parentChildLayout: ChildLayout) {
   if (isRoot || parentChildLayout !== 'canvas') return undefined
@@ -55,17 +63,20 @@ function renderCallouts(node: LayoutNode): ReactNode {
 
 function renderNode(
   node: LayoutNode,
-  ydoc: Y.Doc,
+  readContent: ReadBlockContent,
   syntaxSnapshots: ExportSyntaxSnapshots,
   parentChildLayout: ChildLayout = 'flex',
-  pageNumber?: { number: number; settings: PageNumberSettings }
+  pageNumber?: { number: number; settings: PageNumberSettings },
+  preview?: SnapshotPreviewOptions,
 ): ReactNode {
+  const highlight = preview?.highlights.get(node.id)
   if (node.kind === 'frame') {
     const isRoot = node.id === ROOT_ID
     const childLayout = node.childLayout ?? 'flex'
     return (
       <div
         key={node.id}
+        data-version-change={highlight}
         className={[
           'scripture-frame',
           isRoot && 'scripture-card',
@@ -82,7 +93,7 @@ function renderNode(
             : 'scripture-frame-content'}
           style={frameInnerStyle(node, 'clip')}
         >
-          {(node.children ?? []).map((child) => renderNode(child, ydoc, syntaxSnapshots, childLayout))}
+          {(node.children ?? []).map((child) => renderNode(child, readContent, syntaxSnapshots, childLayout, undefined, preview))}
           {isRoot && pageNumber && (
             <CanvasPageNumber number={pageNumber.number} settings={pageNumber.settings} />
           )}
@@ -94,16 +105,22 @@ function renderNode(
 
   const positionStyle = canvasPositionStyle(node, false, parentChildLayout)
   if (node.kind === 'image') {
+    const src = node.src && (preview ? preview.imageUrls.get(node.src) : node.src)
+    const onSettled = preview && (() => preview.onImageSettled(node.id))
     return (
       <div
         key={node.id}
+        data-version-change={highlight}
+        data-version-image-change={highlight ? '' : undefined}
         className={['scripture-leaf', ...autoSizeClasses(node)].join(' ')}
         style={{ ...outerBoxStyle(node), ...positionStyle }}
       >
         <div className="scripture-leaf-content" style={contentOverflowStyle(node, 'clip')}>
-          {node.src && (
+          {src && (
             <LocalImageVisual
-              src={node.src}
+              src={src}
+              onLoad={onSettled}
+              onError={onSettled}
               alt={node.alt ?? ''}
               radius={node.radius ?? 0}
               clipShape={node.clipShape ?? 'none'}
@@ -135,7 +152,7 @@ function renderNode(
     )
   }
 
-  const sourceDocJSON = yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(blockFragmentName(node.id)))
+  const sourceDocJSON = readContent(node.id)
   const docJSON =
     node.kind === 'code' && syntaxSnapshots[node.id]
       ? withSyntaxRanges(sourceDocJSON, syntaxSnapshots[node.id])
@@ -145,6 +162,7 @@ function renderNode(
     return (
       <div
         key={node.id}
+        data-version-change={highlight}
         className={['scripture-leaf', ...autoSizeClasses(node)].join(' ')}
         style={{ ...outerBoxStyle(node), ...textBlockDecorationStyle(node), ...positionStyle }}
       >
@@ -176,6 +194,7 @@ function renderNode(
   return (
     <div
       key={node.id}
+      data-version-change={highlight}
       className={['scripture-leaf', 'scripture-code-leaf', ...autoSizeClasses(node)].join(' ')}
       style={{
         ...outerBoxStyle(node),
@@ -225,12 +244,21 @@ export function collectExportFontFamilies(
   source: 'google' | 'system',
   families: Set<string>
 ) {
+  collectFontFamilies(node, (id) => yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(blockFragmentName(id))), source, families)
+}
+
+function collectFontFamilies(
+  node: LayoutNode,
+  readContent: ReadBlockContent,
+  source: 'google' | 'system',
+  families: Set<string>,
+) {
   if (node.kind === 'frame') {
-    for (const child of node.children ?? []) collectExportFontFamilies(child, ydoc, source, families)
+    for (const child of node.children ?? []) collectFontFamilies(child, readContent, source, families)
     return
   }
   if (node.kind !== 'text') return
-  const document = yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(blockFragmentName(node.id)))
+  const document = readContent(node.id)
   for (const family of fontFamiliesInDocument(document, source, node.textFontFamily, node.textFontSource)) {
     families.add(family)
   }
@@ -266,8 +294,33 @@ export function ExportDocument({
         customPageHeightMm={tree.customPageHeightMm}
         exportMarginPx={margin}
       >
-        {renderNode(tree, ydoc, syntaxSnapshots, 'flex', pageNumber)}
+        {renderNode(tree, (id) => yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(blockFragmentName(id))), syntaxSnapshots, 'flex', pageNumber)}
       </CanvasRoot>
+    </>
+  )
+}
+
+export function PageSnapshotPreview({
+  snapshot,
+  highlights,
+  imageUrls,
+  onImageSettled,
+  syntaxSnapshots,
+  pageNumber,
+}: {
+  snapshot: PageSnapshot
+  syntaxSnapshots: ExportSyntaxSnapshots
+  pageNumber?: { number: number; settings: PageNumberSettings }
+} & SnapshotPreviewOptions) {
+  const readContent: ReadBlockContent = (id) => snapshot.content[id] ?? { type: 'doc', content: [] }
+  const googleFonts = new Set<string>()
+  collectFontFamilies(snapshot.tree, readContent, 'google', googleFonts)
+  return (
+    <>
+      <GoogleFontStylesheet families={[...googleFonts]} />
+      <div className="scripture-canvas-root print-mode">
+        {renderNode(snapshot.tree, readContent, syntaxSnapshots, 'flex', pageNumber, { highlights, imageUrls, onImageSettled })}
+      </div>
     </>
   )
 }

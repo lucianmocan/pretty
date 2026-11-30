@@ -27,10 +27,8 @@ export function useLocalImageSrc(src: string | undefined | null): string | undef
 
   useEffect(() => {
     if (syncValue !== undefined || !src) return
-    const id = parseLocalImageSrc(src)
-    if (!id) return
     let cancelled = false
-    resolveLocalImageUrl(src, id).then((url) => {
+    void resolveLocalImageSrc(src).then((url) => {
       if (!cancelled && url) setAsyncResolution({ src, url })
     })
     return () => {
@@ -41,6 +39,12 @@ export function useLocalImageSrc(src: string | undefined | null): string | undef
   return syncValue ?? (
     asyncResolution && asyncResolution.src === src ? asyncResolution.url : undefined
   )
+}
+
+/** Resolves a source before a surface mounts, using the same cache as the hook. */
+export async function resolveLocalImageSrc(src: string): Promise<string | undefined> {
+  const id = parseLocalImageSrc(src)
+  return id ? resolveLocalImageUrl(src, id) : src
 }
 
 /** Keep IndexedDB resolution shared across component lifecycles. A remount or

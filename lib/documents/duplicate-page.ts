@@ -6,6 +6,7 @@ import { collectByKind } from '@/lib/layout/tree-utils.ts'
 import { withCopiedImageSources, type ImageCopyDependencies } from '@/lib/images/copy-sources.ts'
 import { deleteYDoc, getYDoc, LAYOUT_MUTATION_ORIGIN } from '@/lib/yjs/doc-store.ts'
 import { ensureRootFrame, toPlainTree, updateImageProps } from '@/lib/yjs/layout-store.ts'
+import { encodePageWithoutVersions } from '@/lib/yjs/page-version-history.ts'
 import { clearRetainedPageImages } from '@/lib/yjs/retained-page-images.ts'
 
 interface PageDuplicationDependencies {
@@ -43,7 +44,7 @@ export async function duplicatePage(
     const sourceTree = toPlainTree(source)
     if (!sourceTree) throw new Error('The page could not be loaded for duplication.')
     // Capture the image references and their document from the same revision.
-    const snapshot = Y.encodeStateAsUpdate(source)
+    const snapshot = encodePageWithoutVersions(source)
 
     destinationStarted = true
     const duplicate = await deps.loadPage(duplicatePageId)

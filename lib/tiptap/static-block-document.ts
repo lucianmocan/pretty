@@ -83,9 +83,13 @@ export function setStaticBlockPlainText(fragment: Y.XmlFragment, text: string) {
  * needed.
  */
 export function setStaticBlockContent(fragment: Y.XmlFragment, document: JSONContent) {
+  prepareStaticBlockContent(fragment, document)()
+}
+
+export function prepareStaticBlockContent(fragment: Y.XmlFragment, document: JSONContent) {
   const current = currentDocument(fragment)
   const nextDoc = schema.nodeFromJSON(document)
-  commitDocument(fragment, nextDoc, current.meta)
+  return () => commitDocument(fragment, nextDoc, current.meta)
 }
 
 export function replaceMatchInStaticBlock(

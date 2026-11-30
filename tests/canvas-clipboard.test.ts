@@ -227,10 +227,12 @@ test('an immediate paste waits for the clipboard snapshot and the accepted cut',
   seedRootFrame(doc, { children: [{ id: 'image', kind: 'image', src: 'local:source' }] })
   const read = Promise.withResolvers<Blob>()
   const cut = copyNodesToClipboard(doc, ['image'], {
+    clipboardId: 'cut',
     readImage: () => read.promise,
     onCopied: () => removeNode(doc, 'image'),
   })
-  const paste = pasteClipboard(doc, ROOT_ID)
+  const paste = pasteClipboard(doc, ROOT_ID, { clipboardId: 'cut' })
+  assert.deepEqual(await pasteClipboard(doc, ROOT_ID, { clipboardId: 'older-copy' }), [])
   assert.deepEqual(toPlainTree(doc)?.children?.map(({ id }) => id), ['image'])
 
   read.resolve(new Blob(['image']))

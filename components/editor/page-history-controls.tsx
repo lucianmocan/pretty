@@ -1,17 +1,33 @@
 'use client'
 
-import { Redo2, Undo2 } from 'lucide-react'
-import { useCallback, useSyncExternalStore } from 'react'
+import { History, Redo2, Undo2 } from 'lucide-react'
+import { useCallback, useImperativeHandle, useRef, useSyncExternalStore } from 'react'
+import type { Ref } from 'react'
 import type { UndoManager } from 'yjs'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface PageHistoryControlsProps {
   undoManager: UndoManager | null
   onUndo: () => void
   onRedo: () => void
+  onVersions: () => void
+  restoreVersionFocusRef: Ref<() => void>
 }
 
-export function PageHistoryControls({ undoManager, onUndo, onRedo }: PageHistoryControlsProps) {
+export function PageHistoryControls({ undoManager, onUndo, onRedo, onVersions, restoreVersionFocusRef }: PageHistoryControlsProps) {
+  const versionButtonRef = useRef<HTMLButtonElement>(null)
+  const restoringFocus = useRef(false)
+  // The dialog returns keyboard focus to its button without showing the tooltip.
+  useImperativeHandle(restoreVersionFocusRef, () => () => {
+    restoringFocus.current = true
+    try {
+      versionButtonRef.current?.focus({ preventScroll: true })
+    } finally {
+      restoringFocus.current = false
+    }
+  }, [])
+
   const subscribe = useCallback((notify: () => void) => {
     if (!undoManager) return () => undefined
     let subscribed = true
@@ -74,6 +90,26 @@ export function PageHistoryControls({ undoManager, onUndo, onRedo }: PageHistory
       >
         <Redo2 aria-hidden="true" />
       </Button>
+      <div className="scripture-canvas-controls-divider" aria-hidden="true" />
+      <Tooltip>
+        <TooltipTrigger asChild onFocus={(event) => {
+          if (restoringFocus.current) event.preventDefault()
+        }}>
+          <Button
+            ref={versionButtonRef}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            disabled={!undoManager}
+            aria-label="Version history"
+            aria-haspopup="dialog"
+            onClick={onVersions}
+          >
+            <History aria-hidden="true" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Version history</TooltipContent>
+      </Tooltip>
     </div>
   )
 }

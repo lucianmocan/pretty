@@ -65,6 +65,8 @@ import {
 } from '@/lib/documents/manifest'
 import { AppMenubar } from '@/components/layout/app-menubar'
 import { PageHistoryControls } from '@/components/editor/page-history-controls'
+import { VersionHistoryDialog } from '@/components/editor/version-history-dialog'
+import { PAGE_VERSION_ORIGIN, startPageVersionHistory } from '@/lib/yjs/page-version-history'
 import { RouteLoadingScreen } from '@/components/layout/route-loading'
 import { EditorRegistryProvider } from '@/components/editor/editor-registry'
 import { CustomizeDialog } from '@/components/customize/customize-dialog'
@@ -96,6 +98,7 @@ import {
 import { removePageCanvas, retainPageCanvas } from '@/lib/page-canvas-cache'
 
 const ZOOM_STEP = 1.05
+const LAYER_CLIPBOARD_FORMAT = 'application/x-pretty-layers'
 
 // Whether the scaled card is actually bigger than the area's padded content
 // box. Deliberately geometry-based (rects/padding) rather than
@@ -291,6 +294,8 @@ export default function DocumentEditorPage() {
   const programmaticZoomRef = useRef(false)
   const pendingZoomAnchorRef = useRef<{ x: number; y: number; canvasX: number; canvasY: number } | null>(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
+  const restoreVersionFocusRef = useRef<(() => void) | null>(null)
   const [showStarterPicker, setShowStarterPicker] = useState(false)
   const [applyingTemplate, setApplyingTemplate] = useState(false)
   const [starterError, setStarterError] = useState<string | null>(null)
@@ -451,7 +456,8 @@ export default function DocumentEditorPage() {
         if (!cancelled && !pendingTouch) setSaveState('error')
       }
     }
-    const handler = () => {
+    const handler = (_update: Uint8Array, origin: unknown) => {
+      if (origin === PAGE_VERSION_ORIGIN) return
       setSaveState('saving')
       pendingTouch = true
       if (timeout) clearTimeout(timeout)
@@ -725,9 +731,39 @@ export default function DocumentEditorPage() {
     // block onto the canvas with that text -- the Yjs fragment is seeded
     // directly rather than waiting for an editor to mount, since the block
     // doesn't have one yet.
+    function onCopyOrCut(e: ClipboardEvent) {
+      if (e.defaultPrevented || isTypingInField() || isDialogOpen() || !activePageId || !e.clipboardData) return
+      const ids = selectedIds.filter((id) => id !== ROOT_ID)
+      if (ids.length === 0) return
+      const clipboardId = crypto.randomUUID()
+      e.clipboardData.setData(LAYER_CLIPBOARD_FORMAT, clipboardId)
+      // HTML also carries the identifier in browsers that strip custom formats.
+      e.clipboardData.setData('text/html', `<span data-pretty-clipboard="${clipboardId}">Pretty canvas layers</span>`)
+      e.preventDefault()
+      void handleCopySelection(ids, e.type === 'cut', clipboardId)
+    }
     function onPaste(e: ClipboardEvent) {
-      if (isTypingInField() || isDialogOpen() || !activePageId) return
-      const text = e.clipboardData?.getData('text/plain')
+      if (e.defaultPrevented || isTypingInField() || isDialogOpen() || !activePageId || !e.clipboardData) return
+      const clipboardId = e.clipboardData.getData(LAYER_CLIPBOARD_FORMAT) ||
+        e.clipboardData.getData('text/html').match(/data-pretty-clipboard="([a-f0-9-]+)"/i)?.[1]
+      if (clipboardId && tree && hasClipboardContent(clipboardId)) {
+        e.preventDefault()
+        const pageId = activePageId
+        setOperationError(null)
+        void pasteLayers(getYDoc(pageId).doc, getUndoManager(pageId), selectedIds, {
+          clipboardId,
+          canCommit: () => !deletingPageIdsRef.current.has(pageId) &&
+            getDocumentMeta(docId) !== null && getPageIds(docId).includes(pageId),
+        }).then((pasted) => {
+          if (activePageIdRef.current === pageId && pasted.length > 0) handleSelectionChange(pasted)
+        }).catch((error) => {
+          if (activePageIdRef.current === pageId) {
+            setOperationError(error instanceof Error ? error.message : 'The selection could not be pasted.')
+          }
+        })
+        return
+      }
+      const text = e.clipboardData.getData('text/plain')
       if (!text) return
       e.preventDefault()
       const doc = getYDoc(activePageId).doc
@@ -765,31 +801,6 @@ export default function DocumentEditorPage() {
         if (!activePageId) return
         e.preventDefault()
         handleDuplicate(selectedIds)
-        return
-      }
-      if (command && ['c', 'x'].includes(e.key.toLowerCase())) {
-        if (!activePageId) return
-        const ids = selectedIds.filter((id) => id !== ROOT_ID)
-        if (ids.length === 0) return
-        e.preventDefault()
-        void handleCopySelection(ids, e.key.toLowerCase() === 'x')
-        return
-      }
-      if (command && e.key.toLowerCase() === 'v') {
-        if (!activePageId || !tree || !hasClipboardContent()) return
-        e.preventDefault()
-        const pageId = activePageId
-        setOperationError(null)
-        void pasteLayers(getYDoc(pageId).doc, getUndoManager(pageId), selectedIds, {
-          canCommit: () => !deletingPageIdsRef.current.has(pageId) &&
-            getDocumentMeta(docId) !== null && getPageIds(docId).includes(pageId),
-        }).then((pasted) => {
-          if (activePageIdRef.current === pageId && pasted.length > 0) handleSelectionChange(pasted)
-        }).catch((error) => {
-          if (activePageIdRef.current === pageId) {
-            setOperationError(error instanceof Error ? error.message : 'The selection could not be pasted.')
-          }
-        })
         return
       }
       if (command && e.key.toLowerCase() === 'a') {
@@ -858,10 +869,14 @@ export default function DocumentEditorPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('copy', onCopyOrCut)
+    window.addEventListener('cut', onCopyOrCut)
     window.addEventListener('paste', onPaste)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('copy', onCopyOrCut)
+      window.removeEventListener('cut', onCopyOrCut)
       window.removeEventListener('paste', onPaste)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1053,16 +1068,19 @@ export default function DocumentEditorPage() {
     if (copies.length > 0) handleSelectionChange(copies)
   }
 
-  async function handleCopySelection(ids: string[], cut: boolean) {
+  async function handleCopySelection(ids: string[], cut: boolean, clipboardId: string) {
     if (!activePageId) return
     const pageId = activePageId
     const { doc } = getYDoc(pageId)
     let changed = false
-    const markChanged = () => { changed = true }
+    const markChanged = (_update: Uint8Array, origin: unknown) => {
+      if (origin !== PAGE_VERSION_ORIGIN) changed = true
+    }
     if (cut) doc.on('update', markChanged)
     setOperationError(null)
     try {
       await copyNodesToClipboard(doc, ids, {
+        clipboardId,
         onCopied: cut ? () => {
           if (activePageIdRef.current !== pageId || doc.isDestroyed || deletingPageIdsRef.current.has(pageId)) return
           if (changed) throw new Error('The page changed while preparing the cut. Try again.')
@@ -1111,6 +1129,18 @@ export default function DocumentEditorPage() {
       setEditingId((id) => id && findNode(layout, id) ? id : null)
     }
     return result
+  }
+
+  function handleRestorePageVersion(pageId: string, versionId: string) {
+    if (!canEditPage(pageId)) throw new Error('This page is no longer available.')
+    const manager = getUndoManager(pageId)
+    if (!startPageVersionHistory(manager.doc, manager).restore(versionId)) {
+      throw new Error('This version is already current or is unavailable.')
+    }
+    handleSwitchPage(pageId)
+    setSelectedIds([ROOT_ID])
+    setEditingId(null)
+    setDeleteNotice(null)
   }
 
   function handleUndoDelete() {
@@ -1550,6 +1580,19 @@ export default function DocumentEditorPage() {
         </Dialog>
 
         <CustomizeDialog open={customizeOpen} onOpenChange={setCustomizeOpen} initialTab={customizeTab} />
+        {activePageId && versionHistoryOpen && (
+          <VersionHistoryDialog
+            pageIds={pageIds}
+            pageNames={pageNames}
+            activePageId={activePageId}
+            pageNumberSettings={pageNumberSettings}
+            onClose={() => {
+              setVersionHistoryOpen(false)
+              requestAnimationFrame(() => restoreVersionFocusRef.current?.())
+            }}
+            onRestore={handleRestorePageVersion}
+          />
+        )}
         {pdfPicker && (
           <PdfPagePickerDialog
             request={pdfPicker}
@@ -1645,6 +1688,8 @@ export default function DocumentEditorPage() {
                     undoManager={undoManager}
                     onUndo={() => handlePageHistory('undo')}
                     onRedo={() => handlePageHistory('redo')}
+                    onVersions={() => setVersionHistoryOpen(true)}
+                    restoreVersionFocusRef={restoreVersionFocusRef}
                   />
                   <ZoomControls
                     zoom={zoom}

@@ -63,7 +63,7 @@ export function ZoomControls({ zoom, onZoomIn, onZoomOut, onZoomChange, onRecent
       <Button variant="ghost" size="icon-xs" onClick={onZoomIn} aria-label="Zoom in">
         <Plus />
       </Button>
-      <div className="scripture-zoom-controls-divider" />
+      <div className="scripture-canvas-controls-divider" aria-hidden="true" />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="ghost" size="icon-xs" onClick={onRecenter} aria-label="Recenter">
