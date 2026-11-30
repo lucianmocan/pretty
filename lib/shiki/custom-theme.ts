@@ -67,7 +67,7 @@ const CATEGORY_SCOPES: Record<SyntaxCategory, string[]> = {
 
 // A Dracula-inspired starting point -- new custom themes begin from
 // something already reasonable rather than a flat, undifferentiated color.
-export const DEFAULT_CUSTOM_THEME_COLORS: Record<SyntaxCategory, string> = {
+const DEFAULT_CUSTOM_THEME_COLORS: Record<SyntaxCategory, string> = {
   comment: '#6272a4',
   keyword: '#ff79c6',
   string: '#f1fa8c',

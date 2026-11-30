@@ -8,11 +8,9 @@ interface DocumentSyntaxRange extends SyntaxStyleRange {
   to: number
 }
 
-type SyntaxDecorationMeta =
-  | { type: 'set'; text: string; ranges: DocumentSyntaxRange[] }
-  | { type: 'clear' }
+type SyntaxDecorationMeta = { type: 'set'; text: string; ranges: DocumentSyntaxRange[] }
 
-export const syntaxDecorationsPluginKey = new PluginKey<DecorationSet>('syntaxDecorations')
+const syntaxDecorationsPluginKey = new PluginKey<DecorationSet>('syntaxDecorations')
 
 function decorationAttributes(range: DocumentSyntaxRange): Record<string, string> {
   const styles: string[] = []
@@ -39,7 +37,6 @@ export const SyntaxDecorations = Extension.create({
               | SyntaxDecorationMeta
               | undefined
 
-            if (meta?.type === 'clear') return DecorationSet.empty
             if (meta?.type === 'set') {
               if (transaction.doc.textContent !== meta.text) {
                 return decorations.map(transaction.mapping, transaction.doc)
@@ -85,12 +82,4 @@ export function applySyntaxDecorations(
       .setMeta('addToHistory', false)
   )
   return true
-}
-
-export function clearSyntaxDecorations(view: EditorView) {
-  view.dispatch(
-    view.state.tr
-      .setMeta(syntaxDecorationsPluginKey, { type: 'clear' } satisfies SyntaxDecorationMeta)
-      .setMeta('addToHistory', false)
-  )
 }

@@ -7,13 +7,13 @@ const STORAGE_KEY = 'scripture:custom-syntax-themes'
 // as `custom:<id>` -- no schema change to CodeBlockProps needed, and every
 // existing consumer that just displays/compares `theme` as an opaque string
 // (ThemeSwatchPicker, style presets, etc.) keeps working unmodified.
-export const CUSTOM_THEME_PREFIX = 'custom:'
+const CUSTOM_THEME_PREFIX = 'custom:'
 
 export function customThemeValue(id: string): string {
   return `${CUSTOM_THEME_PREFIX}${id}`
 }
 
-export function isCustomThemeValue(theme: string | undefined): boolean {
+function isCustomThemeValue(theme: string | undefined): boolean {
   return !!theme && theme.startsWith(CUSTOM_THEME_PREFIX)
 }
 
@@ -62,7 +62,7 @@ export function listCustomSyntaxThemes(): CustomSyntaxTheme[] {
   return readAll()
 }
 
-export function getCustomSyntaxTheme(id: string): CustomSyntaxTheme | null {
+function getCustomSyntaxTheme(id: string): CustomSyntaxTheme | null {
   return readAll().find((t) => t.id === id) ?? null
 }
 

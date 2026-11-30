@@ -38,7 +38,7 @@ export interface TokenizeWorkerRequest {
   theme: TokenizeTheme
 }
 
-export interface CancelTokenizeWorkerRequest {
+interface CancelTokenizeWorkerRequest {
   type: 'cancel'
   id: number
 }
