@@ -1,4 +1,5 @@
 import { expect, test, type Page } from 'playwright/test'
+import { PDFDocument } from 'pdf-lib'
 
 async function openFreshDocument(page: Page) {
   const id = `e2e-${Date.now()}-${Math.random().toString(16).slice(2)}`
@@ -155,7 +156,7 @@ test('the history buttons restore a frame position after a drag or keyboard move
 
 test('Layers selection, rename, duplicate, and delete stay synchronized', async ({ page }) => {
   await openFreshDocument(page)
-  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add code block', exact: true }).click()
+  await page.getByRole('button', { name: 'Add code block', exact: true }).click()
   const codeBlocks = page.locator('.scripture-cached-canvas-page:not([hidden]) .scripture-code-editor')
   const code = 'const sample = 42'
   await expect(codeBlocks).toBeFocused()
@@ -462,8 +463,10 @@ test('device fonts can be granted, searched, and applied to text', async ({ page
   await fontPicker.click()
   await page.getByRole('button', { name: 'Use fonts from this device' }).click()
 
-  await expect(page.locator('.scripture-font-picker-row[data-font-source="system"]')).toHaveCount(2)
-  await page.getByRole('textbox', { name: 'Search fonts' }).fill('Studio Sans')
+  const deviceFontRows = page.locator('.scripture-font-picker-row[data-font-source="system"]')
+  await expect(deviceFontRows).toHaveCount(2)
+  await page.getByRole('combobox', { name: 'Search fonts', exact: true }).fill('Studio Sans')
+  await expect(deviceFontRows).toHaveCount(1)
   const studioSans = page.locator(
     '.scripture-font-picker-row[data-font-source="system"][data-font-family="Studio Sans"]'
   )
@@ -477,12 +480,57 @@ test('device fonts can be granted, searched, and applied to text', async ({ page
   expect(resolvedFont).toBe("'Studio Sans', var(--font-geist-sans), sans-serif")
 })
 
+test('the toolbar opens the file chooser and adds PDF pages only after confirmation', async ({ page }) => {
+  await openFreshDocument(page)
+
+  const pdf = await PDFDocument.create()
+  pdf.addPage([240, 160]).drawText('Sample PDF', { x: 24, y: 100 })
+  const file = { name: 'Sample.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf.save()) }
+  const importButton = page.getByRole('button', { name: 'Add image or PDF', exact: true })
+  const chooseFile = async () => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), importButton.click()])
+    return chooser
+  }
+
+  const layers = page.getByRole('tree', { name: 'Document layers' }).getByRole('treeitem')
+  const history = page.getByRole('group', { name: 'Page history' })
+  const undo = history.getByRole('button', { name: 'Undo', exact: true })
+  const picker = page.getByRole('dialog', { name: 'Insert from PDF' })
+  const canvas = page.locator('.scripture-cached-canvas-page:not([hidden])')
+
+  await (await chooseFile()).setFiles([])
+  await expect(layers).toHaveCount(1)
+  await expect(undo).toBeDisabled()
+
+  await (await chooseFile()).setFiles(file)
+  await expect(picker).toBeVisible()
+  await expect(canvas.locator('.scripture-leaf')).toHaveCount(0)
+  await picker.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(picker).toBeHidden()
+  await expect(layers).toHaveCount(1)
+  await expect(undo).toBeDisabled()
+
+  await (await chooseFile()).setFiles(file)
+  await picker.getByRole('button', { name: 'Insert page', exact: true }).click()
+  await expect(picker).toBeHidden()
+  const images = canvas.locator('img.scripture-image')
+  await expect(images).toHaveCount(1)
+  await expect(images).toHaveJSProperty('naturalWidth', 240)
+  await undo.click()
+  await expect(layers).toHaveCount(1)
+  await history.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect(images).toHaveJSProperty('naturalWidth', 240)
+})
+
 test('image adjustment sliders have accessible names and respond to the keyboard', async ({ page }) => {
   await openFreshDocument(page)
-  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add image block', exact: true }).click()
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Add image or PDF', exact: true }).click(),
+  ])
 
   const canvas = page.locator('.scripture-cached-canvas-page:not([hidden])')
-  await canvas.locator('input[type=file]').setInputFiles({
+  await chooser.setFiles({
     name: 'Sample.svg',
     mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="blue"/></svg>'),

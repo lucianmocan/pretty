@@ -116,9 +116,10 @@ test('adds a complete dropped image in one undo step and retains it for redo', a
     if (transaction.origin === LAYOUT_MUTATION_ORIGIN) transactions += 1
   })
 
-  await importImage(doc, undoManager, file, { id: ROOT_ID, kind: 'frame' }, { storage })
+  const insertedIds = await importImage(doc, undoManager, file, { id: ROOT_ID, kind: 'frame' }, { storage })
   const image = toPlainTree(doc)?.children?.[1]
   assert.ok(image)
+  assert.deepEqual(insertedIds, [image.id])
   assert.equal(image.kind, 'image')
   assert.equal(image.label, 'Photo')
   assert.equal(image.alt, 'Photo')

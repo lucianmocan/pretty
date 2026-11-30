@@ -28,8 +28,8 @@ export async function importImage(
   file: File,
   destination: ImageImportDestination,
   options?: ImageImportOptions,
-): Promise<void> {
-  await importImages(doc, undoManager, [{ blob: file, name: baseFileName(file.name) }], destination, options)
+): Promise<string[]> {
+  return importImages(doc, undoManager, [{ blob: file, name: baseFileName(file.name) }], destination, options)
 }
 
 export async function importImages(

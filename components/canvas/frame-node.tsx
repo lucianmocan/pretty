@@ -87,7 +87,6 @@ interface FrameNodeProps {
   editingId: string | null
   onSetEditing: (id: string | null) => void
   parentId?: string | null
-  onAddBlockToFrame: (frameId: string, kind: 'code' | 'text' | 'image') => void
   onUploadImage: (pageId: string, nodeId: string, file: File) => Promise<void>
   // A PDF was picked/dropped for an image node -- opens the page-picker
   // dialog instead of uploading directly (see PdfPagePickerDialog).
@@ -554,7 +553,6 @@ export function FrameNode({
   editingId,
   onSetEditing,
   parentId = null,
-  onAddBlockToFrame,
   onUploadImage,
   onRequestPdfPicker,
   onDropFiles,
@@ -1280,20 +1278,8 @@ export function FrameNode({
           style={frameInnerStyle(renderedNode)}
           onPointerDown={beginMarquee}
         >
-          {children.length === 0 && (
-            <div className="scripture-empty-frame">
-              <span>{isRoot ? 'Start your document with a code block.' : 'This frame is empty.'}</span>
-              <Button
-                size="sm"
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onAddBlockToFrame(node.id, 'code')
-                }}
-              >
-                Add code block
-              </Button>
-            </div>
+          {!isRoot && children.length === 0 && (
+            <div className="scripture-empty-frame">Empty frame</div>
           )}
           {children.map((child) => (
             <FrameNode
@@ -1317,7 +1303,6 @@ export function FrameNode({
               editingId={editingId}
               onSetEditing={onSetEditing}
               parentId={node.id}
-              onAddBlockToFrame={onAddBlockToFrame}
               onUploadImage={onUploadImage}
               onRequestPdfPicker={onRequestPdfPicker}
               onDropFiles={onDropFiles}

@@ -60,9 +60,12 @@ const redPixel = Buffer.from(
 )
 
 async function uploadImage(page: Page, name: string, buffer: Buffer) {
-  await page.locator('.scripture-canvas-toolbar').getByRole('button', { name: 'Add image block', exact: true }).click()
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Add image or PDF', exact: true }).click(),
+  ])
+  await chooser.setFiles({ name: `${name}.png`, mimeType: 'image/png', buffer })
   const canvas = page.locator('.scripture-cached-canvas-page:not([hidden])')
-  await canvas.locator('input[type="file"]').setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer })
   const image = canvas.getByRole('img', { name, exact: true })
   await expect(image).toBeVisible()
   await expect(image).toHaveJSProperty('naturalWidth', 1)

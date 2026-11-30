@@ -298,9 +298,7 @@ export default function DocumentEditorPage() {
   // window-chrome-section "+" (components/canvas/inspector-panel.tsx) both
   // open this same dialog instance, to different tabs.
   const [customizeTab, setCustomizeTab] = useState<'syntax' | 'chrome'>('syntax')
-  // A PDF was picked (via the image block's file input) or dropped onto the
-  // canvas -- opens PdfPagePickerDialog for page selection before anything
-  // is uploaded. Null means the dialog is closed.
+  // A picked or dropped PDF opens page selection before any blocks are added.
   const [pdfPicker, setPdfPicker] = useState<PdfPickerRequest | null>(null)
   // The natural (unscaled) content size of .scripture-canvas-viewport --
   // used to size .scripture-canvas-scale-box to the SCALED dimensions, so
@@ -1205,13 +1203,6 @@ export default function DocumentEditorPage() {
     cycleGutterLine(getYDoc(activePageId).doc, blockId, lineNumber, gutterClickMode)
   }
 
-  function handleAddBlockToFrame(frameId: string, kind: 'code' | 'text' | 'image') {
-    if (!activePageId) return
-    const id = addBlock(getYDoc(activePageId).doc, frameId, kind)
-    handleSelectionChange([id])
-    setEditingId(kind === 'image' ? null : id)
-  }
-
   function handleRequestPdfPicker(frameId: string, nodeId: string, file: File) {
     if (!activePageId) return
     setPdfPicker({ files: [file], pageId: activePageId, frameId, nodeId })
@@ -1230,7 +1221,28 @@ export default function DocumentEditorPage() {
 
   async function importImageOnPage(pageId: string, file: File, destination: ImageImportDestination) {
     const { doc, undoManager, canCommit } = getImageImportPage(pageId)
-    await importImage(doc, undoManager, file, destination, { canCommit })
+    return importImage(doc, undoManager, file, destination, { canCommit })
+  }
+
+  async function importImageIntoFrame(pageId: string, frameId: string, file: File) {
+    try {
+      return await importImageOnPage(pageId, file, { id: frameId, kind: 'frame' })
+    } catch (err) {
+      console.error('Failed to import image', err)
+      if (activePageIdRef.current === pageId) setOperationError(`Could not add ${file.name}.`)
+      return []
+    }
+  }
+
+  async function handleImportFile(pageId: string, frameId: string, file: File) {
+    if (isPdfFile(file)) {
+      setPdfPicker({ files: [file], pageId, frameId, nodeId: null })
+      return
+    }
+
+    if (activePageIdRef.current === pageId) setOperationError(null)
+    const insertedIds = await importImageIntoFrame(pageId, frameId, file)
+    if (insertedIds.length > 0 && activePageIdRef.current === pageId) handleSelectionChange(insertedIds)
   }
 
   // Files dropped directly onto the canvas (not from the image block's own
@@ -1247,12 +1259,7 @@ export default function DocumentEditorPage() {
 
     if (imageFiles.length > 0) setOperationError(null)
     for (const file of imageFiles) {
-      try {
-        await importImageOnPage(pageId, file, { id: frameId, kind: 'frame' })
-      } catch (err) {
-        console.error('Failed to upload dropped image', err)
-        if (activePageIdRef.current === pageId) setOperationError(`Could not add ${file.name}.`)
-      }
+      await importImageIntoFrame(pageId, frameId, file)
     }
 
     if (pdfFiles.length > 0) {
@@ -1487,8 +1494,9 @@ export default function DocumentEditorPage() {
     zoom,
     onSetEditing: setEditingId,
     parentId: null,
-    onAddBlockToFrame: handleAddBlockToFrame,
-    onUploadImage: (pageId: string, id: string, file: File) => importImageOnPage(pageId, file, { id, kind: 'image' }),
+    onUploadImage: async (pageId: string, id: string, file: File) => {
+      await importImageOnPage(pageId, file, { id, kind: 'image' })
+    },
     onRequestPdfPicker: handleRequestPdfPicker,
     onDropFiles: handleDropFiles,
   } satisfies SharedFrameNodeProps
@@ -1652,6 +1660,7 @@ export default function DocumentEditorPage() {
                       selectedIds={selectedIds}
                       onSelectionChange={handleSelectionChange}
                       onSetEditing={setEditingId}
+                      onImportFile={handleImportFile}
                     />
                   )}
                   <div id="scripture-notification-host" className="scripture-canvas-notices">

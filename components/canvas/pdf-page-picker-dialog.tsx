@@ -13,8 +13,8 @@ export interface PdfPickerRequest {
   files: File[]
   pageId: string
   // A picker opened from an existing empty image block reuses that block for
-  // the very first inserted page. A canvas-level PDF drop has no node yet;
-  // the caller only creates one after the user confirms the selection.
+  // the very first inserted page. A canvas-level import creates its blocks
+  // after the user confirms the selection.
   frameId: string
   nodeId: string | null
 }

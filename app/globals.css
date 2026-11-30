@@ -1367,10 +1367,6 @@ html[data-scripture-moving] * {
 }
 
 .scripture-empty-frame {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.625rem;
   border: 1.5px dashed var(--border);
   border-radius: var(--radius-sm);
   padding: 1.5rem;
