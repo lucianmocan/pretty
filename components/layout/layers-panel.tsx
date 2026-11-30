@@ -26,7 +26,7 @@ import { samePageOrder, type PageNumberSettings } from '@/lib/documents/manifest
 import { resolvePageNumber } from '@/lib/documents/page-numbers'
 import { updateNodeLabel } from '@/lib/yjs/layout-store'
 import { getYDoc, LAYOUT_MAP } from '@/lib/yjs/doc-store'
-import { preloadLayoutTree } from '@/lib/use-layout-tree'
+import { preloadLayoutTree } from '@/lib/yjs/layout-tree-cache'
 import { PagePreviewSurface } from '@/components/export/page-preview-surface'
 import { useEditorRegistry } from '@/components/editor/editor-registry'
 import { Button } from '@/components/ui/button'

@@ -7,7 +7,7 @@ import { withImageStorageLock } from '@/lib/images/image-storage-lock'
 import { deleteYDoc, getYDoc } from '@/lib/yjs/doc-store'
 import { pageImageSources } from '@/lib/yjs/layout-store'
 import { clearLegacyDocumentPreview, clearPagePreview } from '@/lib/documents/preview'
-import { clearLayoutTreeCache } from '@/lib/use-layout-tree'
+import { clearLayoutTreeCache } from '@/lib/yjs/layout-tree-cache'
 import { processPendingPageDeletions } from '@/lib/documents/pending-page-deletions'
 import {
   deletePageResources,
