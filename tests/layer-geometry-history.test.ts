@@ -101,7 +101,7 @@ test('group and ungroup preserve positions and content in separate undo steps', 
   assert.deepEqual([photo.src, photo.cropX, photo.cropWidth], ['local:photo', 0.2, 0.7])
   assert.deepEqual(staticBlockJSON(text), formatted)
 
-  ungroupNode(doc, undoManager, groupId)
+  assert.deepEqual(ungroupNode(doc, undoManager, groupId), ['text', 'photo'])
   assert.deepEqual(tree(), ungrouped)
   for (const expected of [grouped, ungrouped, beforeRename]) {
     assert.ok(undoManager.undo())
@@ -113,6 +113,20 @@ test('group and ungroup preserve positions and content in separate undo steps', 
     assert.deepEqual(tree(), expected)
     assert.deepEqual(staticBlockJSON(text), formatted)
   }
+})
+
+test('ungroup offers the parent for selection when the released frame is empty', (t) => {
+  const { doc, undoManager } = createPage(t, [{
+    id: 'parent', kind: 'frame', childLayout: 'canvas',
+    children: [{ id: 'empty', kind: 'frame', childLayout: 'canvas' }],
+  }])
+
+  assert.deepEqual(ungroupNode(doc, undoManager, 'empty'), ['parent'])
+  assert.equal(findNode(toPlainTree(doc)!, 'empty'), null)
+  assert.equal(ungroupNode(doc, undoManager, 'empty'), null)
+  assert.equal(ungroupNode(doc, undoManager, ROOT_ID), null)
+  assert.ok(undoManager.undo())
+  assert.ok(findNode(toPlainTree(doc)!, 'empty'))
 })
 
 test('a group of nonadjacent layers stays at the frontmost selected layer', (t) => {

@@ -987,27 +987,31 @@ export function groupNodes(
   return groupId
 }
 
-/** Reverses groupNodes: unwraps a group frame's children back into its
- * parent, each child's x/y rewritten back to the parent's coordinate space. */
-export function ungroupNode(doc: Y.Doc, undoManager: Y.UndoManager, groupId: string) {
-  if (doc.isDestroyed || groupId === ROOT_ID) return
+/** Unwraps a frame and returns the layers to select. For an empty frame,
+ * select its parent. */
+export function ungroupNode(doc: Y.Doc, undoManager: Y.UndoManager, groupId: string): string[] | null {
+  if (doc.isDestroyed || groupId === ROOT_ID) return null
   const info = findParentInfo(getRootMap(doc), groupId)
-  if (!info) return
+  if (!info) return null
   const groupNode = info.children.get(info.index)
-  if (groupNode.get('kind') !== 'frame') return
+  if (groupNode.get('kind') !== 'frame') return null
   const groupPlain = groupNode.toJSON() as LayoutNode
   const originX = groupPlain.x ?? 0
   const originY = groupPlain.y ?? 0
-  const restoredChildren = (groupPlain.children ?? []).map((child) => ({
+  const children = groupPlain.children ?? []
+  const restoredChildren = children.map((child) => buildYNode({
     ...child,
     x: child.x != null ? child.x + originX : child.x,
     y: child.y != null ? child.y + originY : child.y,
-  })).map(buildYNode)
+  }))
 
   transactInUndoStep(doc, undoManager, () => {
     info.children.delete(info.index, 1)
     info.children.insert(info.index, restoredChildren)
   })
+  if (children.length > 0) return children.map(({ id }) => id)
+  const parentId = info.parent.get('id')
+  return [typeof parentId === 'string' ? parentId : ROOT_ID]
 }
 
 // Callouts are stored as a plain JSON array value on the owning frame (see

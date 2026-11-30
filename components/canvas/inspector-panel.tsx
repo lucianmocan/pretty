@@ -2120,7 +2120,10 @@ export function InspectorPanel({
                     </Button>
                   )}
                   {canUngroup && (
-                    <Button variant="ghost" size="sm" onClick={() => ungroupNode(doc, getUndoManager(docId), node.id)}>
+                    <Button variant="ghost" size="sm" onClick={() => {
+                      const selection = ungroupNode(doc, getUndoManager(docId), node.id)
+                      if (selection) onSelectionChange(selection)
+                    }}>
                       <Ungroup /> Ungroup
                     </Button>
                   )}
