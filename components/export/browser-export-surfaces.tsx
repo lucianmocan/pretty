@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useEffect, useState, type RefObject } from 'react'
+import { memo, useEffect, useEffectEvent, useState, type RefObject } from 'react'
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
 import {
   collectExportFontFamilies,
@@ -51,12 +51,14 @@ export const BrowserExportPage = memo(function BrowserExportPage({
     fontCatalog: GoogleFontFamily[] | null
     error: string | null
   } | null>(null)
+  const getPriority = useEffectEvent(() => priority)
 
   useEffect(() => {
     if (!tree) return
 
     const controller = new AbortController()
     const ydoc = getYDoc(pageId).doc
+    const requestPriority = getPriority()
 
     // Load the weight-axis catalog alongside syntax highlighting, before
     // marking this page export-ready -- GoogleFontStylesheet needs it to
@@ -73,7 +75,7 @@ export const BrowserExportPage = memo(function BrowserExportPage({
             plainTextFromDocument(document),
             node.language ?? 'plaintext',
             resolveThemeArg(node.theme),
-            { signal: controller.signal, priority }
+            { signal: controller.signal, priority: requestPriority }
           )
           return [node.id, result.ranges] as const
         })
@@ -103,7 +105,7 @@ export const BrowserExportPage = memo(function BrowserExportPage({
       })
 
     return () => controller.abort()
-  }, [pageId, priority, revision, tree])
+  }, [pageId, revision, tree])
 
   const preparedIsCurrent = prepared?.tree === tree && prepared.revision === revision
   const syntaxSnapshots = preparedIsCurrent ? prepared.syntaxSnapshots : null

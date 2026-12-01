@@ -190,11 +190,9 @@ function CachedCanvasPage({
 function CanvasPreviewHandoff({
   pageId,
   variant,
-  visible,
 }: {
   pageId: string
   variant: string
-  visible: boolean
 }) {
   const previewKey = `${pageId}\u0000${variant}`
   const [loadedPreview, setLoadedPreview] = useState<{
@@ -215,8 +213,6 @@ function CanvasPreviewHandoff({
       cancelled = true
     }
   }, [pageId, previewKey, snapshot, variant])
-
-  if (!visible) return null
 
   return (
     <div
@@ -483,7 +479,7 @@ export default function DocumentEditorPage() {
   // inner .scripture-canvas-viewport, which is never itself transformed by
   // its own scale, so offsetWidth/offsetHeight are always true content
   // units regardless of the current zoom.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!treeMounted) return
     const el = viewportRef.current
     if (!el) return
@@ -1678,12 +1674,9 @@ export default function DocumentEditorPage() {
                       </div>
                     </div>
                   </div>
-                  <CanvasPreviewHandoff
-                    key={activePageId}
-                    pageId={activePageId}
-                    variant={activePreviewVariant}
-                    visible={!tree || naturalSize === null}
-                  />
+                  {!tree && (
+                    <CanvasPreviewHandoff key={activePageId} pageId={activePageId} variant={activePreviewVariant} />
+                  )}
                   <PageHistoryControls
                     undoManager={undoManager}
                     onUndo={() => handlePageHistory('undo')}

@@ -27,6 +27,7 @@ import { resolvePageNumber } from '@/lib/documents/page-numbers'
 import { updateNodeLabel } from '@/lib/yjs/layout-store'
 import { getYDoc, LAYOUT_MAP } from '@/lib/yjs/doc-store'
 import { preloadLayoutTree } from '@/lib/yjs/layout-tree-cache'
+import { PAGE_VERSION_ORIGIN } from '@/lib/yjs/page-version-history'
 import { PagePreviewSurface } from '@/components/export/page-preview-surface'
 import { useEditorRegistry } from '@/components/editor/editor-registry'
 import { Button } from '@/components/ui/button'
@@ -137,6 +138,7 @@ const PageThumbnail = memo(function PageThumbnail({
     const layoutRoot = doc.getMap(LAYOUT_MAP)
     let refreshTimeout: ReturnType<typeof setTimeout> | null = null
     const onTransaction = (transaction: Transaction) => {
+      if (transaction.origin === PAGE_VERSION_ORIGIN || transaction.changed.size === 0) return
       if (transaction.changedParentTypes.has(layoutRoot as unknown as Parameters<typeof transaction.changedParentTypes.has>[0])) return
       dirty.current = true
       if (refreshTimeout) clearTimeout(refreshTimeout)

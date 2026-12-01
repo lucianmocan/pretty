@@ -58,15 +58,15 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
   const [scale, setScale] = useState(1)
   const variant = pagePreviewVariant(pageNumber, pageNumberSettings)
   const previewKey = `${pageId}\u0000${variant}`
-  const slotKey = `${pageId}\u0000${priority}`
   const [cachedState, setCachedState] = useState<{
     key: string
     snapshot: PagePreviewSnapshot
   } | null>(null)
   const cachedSnapshot = cachedState?.key === previewKey ? cachedState.snapshot : null
-  const mounted = shouldMount && mountedState?.key === slotKey
-  const acquiredPriority = mountedState?.key === slotKey ? mountedState.priority : 'background'
-  const ready = readyKey === previewKey
+  const mounted = shouldMount && mountedState?.key === previewKey
+  // Prioritize a page while it queues, then keep the acquired renderer mounted.
+  const slotPriority = mounted ? mountedState.priority : priority
+  const ready = mounted && readyKey === previewKey
   const failed = failedKey === previewKey
   const resolvedPageNumber = useMemo(
     () => pageNumber != null && pageNumberSettings
@@ -113,8 +113,7 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
     const request = requestRef.current + 1
     requestRef.current = request
     const controller = new AbortController()
-    const requestPriority = priority
-    void acquirePreviewSlot(pageId, controller.signal, requestPriority)
+    void acquirePreviewSlot(pageId, controller.signal, slotPriority)
       .then((release) => {
         if (controller.signal.aborted || requestRef.current !== request) {
           release()
@@ -122,7 +121,7 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
         }
         releaseRef.current = release
         setFailedKey((current) => current === previewKey ? null : current)
-        setMountedState({ key: slotKey, priority: requestPriority })
+        setMountedState({ key: previewKey, priority: slotPriority })
       })
       .catch((error) => {
         if (!controller.signal.aborted && !(error instanceof Error && error.name === 'AbortError')) {
@@ -134,9 +133,9 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
       controller.abort()
       releaseRef.current?.()
       releaseRef.current = null
-      setMountedState((current) => current?.key === slotKey ? null : current)
+      setMountedState((current) => current?.key === previewKey ? null : current)
     }
-  }, [pageId, previewKey, priority, shouldMount, slotKey])
+  }, [pageId, previewKey, shouldMount, slotPriority])
 
   useEffect(() => {
     if (!mounted) return
@@ -276,7 +275,7 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
           <BrowserExportPage
             pageId={pageId}
             margin={0}
-            priority={acquiredPriority === 'foreground' ? 'focused' : 'background'}
+            priority={priority === 'foreground' ? 'focused' : 'background'}
             allowSyntaxFallback
             revision={revision}
             pageNumber={resolvedPageNumber}

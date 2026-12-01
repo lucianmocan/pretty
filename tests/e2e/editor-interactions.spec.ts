@@ -333,6 +333,64 @@ test('version history restores focus without reopening its tooltip', async ({ pa
   await expect(tooltip).toBeHidden()
 })
 
+test('switching between warm slides keeps their previews and refreshes only edited content', async ({ page }) => {
+  await openFreshDocument(page)
+  const pages = page.getByRole('region', { name: 'Pages', exact: true })
+  const canvas = page.locator('.scripture-cached-canvas-page:not([hidden])')
+  const text = canvas.locator('.scripture-text-editor')
+  const addText = page.getByRole('button', { name: 'Add text block', exact: true })
+  await addText.click()
+  await expect(text).toBeFocused()
+  await page.keyboard.insertText('First slide')
+  await page.keyboard.press('Escape')
+  await pages.getByRole('button', { name: 'Add page', exact: true }).click()
+  await addText.click()
+  await expect(text).toBeFocused()
+  await page.keyboard.insertText('Second slide')
+  await page.keyboard.press('Escape')
+  await pages.getByRole('button', { name: 'Switch to presentation view', exact: true }).click()
+
+  const firstCard = pages.locator('[data-page-id]').nth(0)
+  const secondCard = pages.locator('[data-page-id]').nth(1)
+  const readyPreview = '.scripture-page-preview-document.is-ready [data-export-ready="true"]'
+  await expect(firstCard.locator(readyPreview)).toHaveText('First slide')
+  await expect(secondCard.locator(readyPreview)).toHaveText('Second slide')
+  await page.evaluate(() => {
+    const stage = document.querySelector('.scripture-canvas-stage')!
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const added of record.addedNodes) {
+          if (added instanceof Element && added.matches('.scripture-canvas-switch-preview')) {
+            stage.setAttribute('data-test-preview-handoff', 'shown')
+          }
+        }
+      }
+    })
+    observer.observe(stage, { childList: true })
+  })
+  await firstCard.locator(readyPreview).evaluate((element) => element.setAttribute('data-test-preview', 'first'))
+  await secondCard.locator(readyPreview).evaluate((element) => element.setAttribute('data-test-preview', 'second'))
+
+  const firstSlide = firstCard.getByRole('button', { name: 'Page 1', exact: true })
+  const secondSlide = secondCard.getByRole('button', { name: 'Page 2', exact: true })
+  for (const [slide, content] of [[firstSlide, 'First slide'], [secondSlide, 'Second slide'], [firstSlide, 'First slide']] as const) {
+    await slide.click()
+    await expect(text).toHaveText(content)
+  }
+  await expect(firstCard.locator(readyPreview)).toHaveAttribute('data-test-preview', 'first')
+  await expect(secondCard.locator(readyPreview)).toHaveAttribute('data-test-preview', 'second')
+  await expect(page.locator('.scripture-canvas-stage')).not.toHaveAttribute('data-test-preview-handoff', 'shown')
+
+  await text.dblclick()
+  await expect(text).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText('First slide updated')
+  await expect(text).toHaveText('First slide updated')
+  await secondSlide.click()
+  await expect(firstCard.locator(readyPreview)).toHaveText('First slide updated')
+  await expect(secondCard.locator(readyPreview)).toHaveAttribute('data-test-preview', 'second')
+})
+
 test('Layers selection, rename, duplicate, and delete stay synchronized', async ({ page }) => {
   await openFreshDocument(page)
   await page.getByRole('button', { name: 'Add code block', exact: true }).click()

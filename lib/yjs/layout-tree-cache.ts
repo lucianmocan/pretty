@@ -55,7 +55,7 @@ function createLayoutTreeStore(docId: string, { loadPage, initializeHistory }: L
       if (disposed) return () => undefined
       listeners.add(listener)
       void preload()
-      if (root?.doc) {
+      if (root?.doc && !observing) {
         beginObserving()
         // The document may have changed while this store had no subscribers.
         snapshot = toPlainTree(root.doc)

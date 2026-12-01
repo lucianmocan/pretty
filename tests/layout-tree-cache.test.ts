@@ -57,6 +57,10 @@ test('the cache refreshes after re-subscribing and invalidation detaches observe
   const listener = t.mock.fn()
 
   const unsubscribe = store.subscribe(listener)
+  const snapshot = store.getSnapshot()
+  const unsubscribeSecond = store.subscribe(() => undefined)
+  assert.equal(store.getSnapshot(), snapshot)
+  unsubscribeSecond()
   updateNodeLabel(page.doc, ROOT_ID, 'First label')
   assert.equal(store.getSnapshot()?.label, 'First label')
   assert.equal(listener.mock.callCount(), 1)
