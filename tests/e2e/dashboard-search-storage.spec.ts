@@ -19,14 +19,16 @@ interface StorageProbe {
   failed: string[]
 }
 
-type ProbeWindow = Window & {
-  storageProbe: () => StorageProbe
-  holdPageUpdates: (name: string) => Promise<void>
-  releasePageUpdates: () => void
+declare global {
+  interface Window {
+    storageProbe: () => StorageProbe
+    holdPageUpdates: (name: string) => Promise<void>
+    releasePageUpdates: () => void
+  }
 }
 
 function readProbe(page: Page) {
-  return page.evaluate(() => (window as ProbeWindow).storageProbe())
+  return page.evaluate(() => window.storageProbe())
 }
 
 async function prepareLibrary(page: Page, failRead?: string) {
@@ -72,12 +74,11 @@ async function prepareLibrary(page: Page, failRead?: string) {
       return request
     }
 
-    const probe = window as ProbeWindow
-    probe.storageProbe = () => ({ opened, live: [...live.values()], peak, reading, failed })
-    probe.releasePageUpdates = () => { holding = false }
+    window.storageProbe = () => ({ opened, live: [...live.values()], peak, reading, failed })
+    window.releasePageUpdates = () => { holding = false }
     // Hold a real write transaction to queue a reader on the same store.
     // The test's own connection is kept out of the application counts.
-    probe.holdPageUpdates = (name) => new Promise<void>((resolve, reject) => {
+    window.holdPageUpdates = (name) => new Promise<void>((resolve, reject) => {
       holding = true
       const request = open.call(indexedDB, name)
       request.onerror = () => reject(request.error)
@@ -164,7 +165,7 @@ test('dashboard releases search-only database handles after finding text on the 
 
 test('clearing dashboard search closes the reader while its query is queued', async ({ page }) => {
   const { before, library, search } = await prepareLibrary(page)
-  await page.evaluate((name) => (window as ProbeWindow).holdPageUpdates(name), secondPage)
+  await page.evaluate((name) => window.holdPageUpdates(name), secondPage)
   try {
     await search.fill('cancel this search')
     await expect.poll(async () => (await readProbe(page)).reading).toContain(secondPage)
@@ -177,7 +178,7 @@ test('clearing dashboard search closes the reader while its query is queued', as
     expect(after.opened).toEqual(during.opened)
     console.log(JSON.stringify({ scenario: 'search cancelled', before: before.live.length, during: during.live.length, after: after.live.length }))
   } finally {
-    await page.evaluate(() => (window as ProbeWindow).releasePageUpdates())
+    await page.evaluate(() => window.releasePageUpdates())
   }
 })
 
@@ -195,7 +196,7 @@ test('dashboard releases a failed page read and still finds later documents', as
 
 test('a preview acquired during dashboard search keeps its own usable connection', async ({ page }) => {
   const { before, library, search } = await prepareLibrary(page)
-  await page.evaluate((name) => (window as ProbeWindow).holdPageUpdates(name), resultPreview)
+  await page.evaluate((name) => window.holdPageUpdates(name), resultPreview)
   try {
     await search.fill(phrase)
     await expect.poll(async () => (await readProbe(page)).reading).toContain(resultPreview)
@@ -205,7 +206,7 @@ test('a preview acquired during dashboard search keeps its own usable connection
     const previewHandles = async () => (await readProbe(page)).live.filter(({ name }) => name === resultPreview)
     await expect.poll(previewHandles).toHaveLength(2)
     const [, shared] = await previewHandles()
-    await page.evaluate(() => (window as ProbeWindow).releasePageUpdates())
+    await page.evaluate(() => window.releasePageUpdates())
     await expect(library.getByRole('status')).toHaveText('1 match')
     await expect(library.locator('.scripture-doc-card-preview [data-export-ready="true"]')).toHaveCount(1)
     expect(await previewHandles()).toEqual([shared])
@@ -220,7 +221,7 @@ test('a preview acquired during dashboard search keeps its own usable connection
     const after = await readProbe(page)
     console.log(JSON.stringify({ scenario: 'overlapping preview and search', before: before.live.length, peak: after.peak, handlesForSharedPage: (await previewHandles()).length }))
   } finally {
-    await page.evaluate(() => (window as ProbeWindow).releasePageUpdates())
+    await page.evaluate(() => window.releasePageUpdates())
   }
 
   await page.reload()
