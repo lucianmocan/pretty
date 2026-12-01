@@ -3,7 +3,6 @@ import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
 import { getYDoc, blockFragmentName } from '@/lib/yjs/doc-store'
 import { toPlainTree } from '@/lib/yjs/layout-store'
 import { collectByKind } from '@/lib/layout/tree-utils'
-import { getPageIds } from './manifest'
 
 // There's no live ProseMirror doc here (this runs outside the editor), so
 // walk the plain JSON content tree directly instead.
@@ -20,9 +19,9 @@ function extractPlainText(node: JSONContent): string {
  * loads each page from IndexedDB (already cached after the first open) to
  * build a searchable string for the dashboard's search box.
  */
-export async function extractDocumentText(docId: string): Promise<string> {
+export async function extractDocumentText(pageIds: readonly string[]): Promise<string> {
   const parts: string[] = []
-  for (const pageId of getPageIds(docId)) {
+  for (const pageId of pageIds) {
     const { doc, synced } = getYDoc(pageId)
     await synced
     const tree = toPlainTree(doc)

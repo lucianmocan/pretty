@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   FileCode,
-  Files,
   HardDrive,
+  Ellipsis,
   Pin,
   PinOff,
   Pencil,
@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { DropdownMenu } from 'radix-ui'
 import {
   type DocumentMeta,
   DOCUMENT_MANIFEST_KEY,
@@ -34,9 +35,7 @@ import { PageToolbar } from '@/components/layout/page-toolbar'
 import { PendingRouteLoading, RouteLoadingScreen } from '@/components/layout/route-loading'
 import { SettingsDialog } from '@/components/settings/settings-dialog'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,11 +75,10 @@ function plural(count: number, singular: string): string {
 interface DocumentOpenLinkProps {
   documentMeta: DocumentMeta
   className: string
-  ariaLabel?: string
   children?: ReactNode
 }
 
-function DocumentOpenLink({ documentMeta, className, ariaLabel, children }: DocumentOpenLinkProps) {
+function DocumentOpenLink({ documentMeta, className, children }: DocumentOpenLinkProps) {
   const warmActivePage = () => {
     const [firstPageId] = documentMeta.pageIds
     void getYDoc(firstPageId).synced
@@ -90,7 +88,6 @@ function DocumentOpenLink({ documentMeta, className, ariaLabel, children }: Docu
     <Link
       href={`/doc/${documentMeta.id}`}
       className={className}
-      aria-label={ariaLabel}
       onPointerEnter={warmActivePage}
       onPointerDown={warmActivePage}
       onFocus={warmActivePage}
@@ -99,6 +96,10 @@ function DocumentOpenLink({ documentMeta, className, ariaLabel, children }: Docu
       <PendingRouteLoading label="Opening project…" />
     </Link>
   )
+}
+
+function contentRevision({ updatedAt, pageIds }: DocumentMeta) {
+  return JSON.stringify([updatedAt, pageIds])
 }
 
 export default function DocumentsDashboardPage() {
@@ -114,7 +115,12 @@ export default function DocumentsDashboardPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [workspaceError, setWorkspaceError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [contentIndex, setContentIndex] = useState<Record<string, string>>({})
+  const [contentIndex, setContentIndex] = useState(() => new Map<string, { revision: string; text: string | null }>())
+  const searchInput = useRef<HTMLInputElement>(null)
+  const renameInput = useRef<HTMLInputElement>(null)
+  const query = searchQuery.trim().toLowerCase()
+  const isSearching = query.length > 0
+  const getSearchIndex = useEffectEvent(() => contentIndex)
 
   useEffect(() => {
     // One-time bootstrap from localStorage, which isn't available during SSR
@@ -137,46 +143,33 @@ export default function DocumentsDashboardPage() {
   }, [])
 
   useEffect(() => {
-    // Content search needs each page's Yjs doc loaded from IndexedDB, which
-    // the lightweight manifest above doesn't have -- build it once per doc
-    // id (not on every docs refresh) so renames/pins don't re-extract text.
-    if (!docs) return
-    const missing = docs.filter((doc) => !(doc.id in contentIndex))
-    if (missing.length === 0) return
+    if (!docs || !isSearching) return
+    const index = getSearchIndex()
+    const pending = docs.map((doc) => ({ doc, revision: contentRevision(doc) }))
+      .filter(({ doc, revision }) => index.get(doc.id)?.revision !== revision)
+    if (pending.length === 0) return
     let cancelled = false
-    let idleHandle: number
-    let usesIdleCallback = false
-    const idleWindow = window as unknown as {
-      requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number
-      cancelIdleCallback?: (handle: number) => void
-    }
 
     const buildIndex = async () => {
-      // Opening every document concurrently competes with the preview and
-      // editor for IndexedDB. Index one at a time after the dashboard has
-      // had a chance to paint; search still reports its indexing state.
-      for (const doc of missing) {
+      // Search titles immediately and read saved page content one document at a time.
+      for (const { doc, revision } of pending) {
         if (cancelled) return
-        const text = await extractDocumentText(doc.id).catch(() => '')
+        const text = await extractDocumentText(doc.pageIds).catch(() => null)
         if (cancelled) return
-        setContentIndex((prev) => (doc.id in prev ? prev : { ...prev, [doc.id]: text }))
+        setContentIndex((previous) => new Map(previous).set(doc.id, { revision, text }))
       }
     }
 
-    if (idleWindow.requestIdleCallback) {
-      usesIdleCallback = true
-      idleHandle = idleWindow.requestIdleCallback(() => void buildIndex(), { timeout: 1000 })
-    } else {
-      idleHandle = window.setTimeout(() => void buildIndex(), 100)
-    }
+    const run = () => void buildIndex()
+    const usesIdleCallback = typeof window.requestIdleCallback === 'function'
+    const handle = usesIdleCallback ? window.requestIdleCallback(run, { timeout: 250 }) : window.setTimeout(run, 0)
 
     return () => {
       cancelled = true
-      if (usesIdleCallback) idleWindow.cancelIdleCallback?.(idleHandle)
-      else window.clearTimeout(idleHandle)
+      if (usesIdleCallback) window.cancelIdleCallback(handle)
+      else window.clearTimeout(handle)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed off doc ids, not the whole contentIndex object
-  }, [docs])
+  }, [docs, isSearching])
 
   async function handleCreateWithTemplate(template: Template) {
     setCreating(true)
@@ -229,29 +222,28 @@ export default function DocumentsDashboardPage() {
     }
   }
 
-  const query = searchQuery.trim().toLowerCase()
-  // Pinned docs are always shown regardless of the search box -- pinning is
-  // a deliberate "keep this visible" choice, so a search shouldn't be able
-  // to hide it. Only the unpinned list gets filtered.
-  const pinnedDocs = docs?.filter((doc) => doc.pinned) ?? []
-  const otherDocs = useMemo(() => {
-    const unpinned = docs?.filter((doc) => !doc.pinned) ?? []
-    if (!query) return unpinned
-    return unpinned.filter(
-      (doc) => doc.name.toLowerCase().includes(query) || (contentIndex[doc.id] ?? '').includes(query)
-    )
-  }, [docs, query, contentIndex])
-  const isSearching = query.length > 0
-  const indexing = docs !== null && docs.some((doc) => !(doc.id in contentIndex))
-  const totalPages = docs?.reduce((total, doc) => total + doc.pageIds.length, 0) ?? 0
+  const searchable = isSearching ? (docs ?? []).map((doc) => {
+    const entry = contentIndex.get(doc.id)
+    return { doc, content: entry?.revision === contentRevision(doc) ? entry.text : undefined }
+  }) : []
+  const indexing = searchable.some(({ content }) => content === undefined)
+  const incomplete = searchable.some(({ content }) => content === null)
+  const matches = isSearching
+    ? searchable.filter(({ doc, content }) => doc.name.toLowerCase().includes(query) || content?.includes(query)).map(({ doc }) => doc)
+    : docs ?? []
+  const matchingDocs = matches.toSorted((left, right) => Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)))
+  const resultCount = isSearching
+    ? `${matchingDocs.length} ${matchingDocs.length === 1 ? 'match' : 'matches'}${indexing ? ' so far' : ''}`
+    : plural(matchingDocs.length, 'document')
 
   return (
     <div className="scripture-dashboard-shell">
       <PageToolbar>
-        <h1 className="scripture-dashboard-title">
+        <div className="scripture-dashboard-title">
           <Link href="/">pretty</Link>
-        </h1>
-        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setSettingsOpen(true)}>
+        </div>
+        <span className="scripture-dashboard-local-note ml-auto"><HardDrive aria-hidden="true" /> On this device</span>
+        <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
           <Settings2 />
           Settings
         </Button>
@@ -264,275 +256,116 @@ export default function DocumentsDashboardPage() {
             !workspaceError && <RouteLoadingScreen label="Loading workspace…" />
           ) : (
             <>
-              <section className="scripture-dashboard-overview" aria-labelledby="documents-heading">
-                <div className="scripture-dashboard-heading">
-                  <h2 id="documents-heading">Documents</h2>
-                </div>
+              <header className="scripture-dashboard-overview">
+                <Button className="scripture-dashboard-create" onClick={() => setShowTemplatePicker(true)}>
+                  <Plus /> New document
+                </Button>
                 {docs.length > 0 && (
-                  <Button onClick={() => setShowTemplatePicker(true)}>
-                    <Plus />
-                    New document
-                  </Button>
+                  <div className="scripture-doc-search">
+                    <Search aria-hidden="true" />
+                    <Input
+                      ref={searchInput}
+                      type="search"
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                      placeholder="Search documents…"
+                      aria-label="Search documents"
+                    />
+                    {searchQuery && (
+                      <Button type="button" variant="ghost" size="icon-xs" onClick={() => {
+                        setSearchQuery('')
+                        searchInput.current?.focus()
+                      }} aria-label="Clear search">
+                        <X />
+                      </Button>
+                    )}
+                  </div>
                 )}
-                <div className="scripture-dashboard-stats" aria-label="Workspace summary">
-                  <span>
-                    <Files />
-                    {plural(docs.length, 'document')}
-                  </span>
-                  <span>{plural(totalPages, 'page')}</span>
-                  <span>
-                    <HardDrive />
-                    Stored locally
-                  </span>
-                </div>
-              </section>
+              </header>
 
               {docs.length === 0 ? (
                 <div className="scripture-dashboard-empty">
-                  <div className="scripture-empty-preview" aria-hidden="true">
-                    <span className="scripture-empty-preview-icon">
-                      <FileCode />
-                    </span>
-                    <span className="scripture-empty-preview-lines">
-                      <i />
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                  </div>
-                  <h3>Create your first document</h3>
-                  <p>Start blank or use a layout for a comparison, walkthrough, or single code figure.</p>
-                  <Button onClick={() => setShowTemplatePicker(true)}>
-                    <Plus />
-                    New document
-                  </Button>
-                  <span className="scripture-dashboard-local-note">
-                    <HardDrive />
-                    Your work stays in this browser
-                  </span>
+                  <FileCode aria-hidden="true" />
+                  <h2>Create your first document</h2>
+                  <p>Start blank or use a layout for a comparison, walkthrough, or code figure.</p>
                 </div>
               ) : (
                 <div className="scripture-dashboard-content">
-                  {pinnedDocs.length > 0 && (
-                    <section className="scripture-doc-section" aria-labelledby="pinned-heading">
-                      <div className="scripture-doc-section-heading">
-                        <h2 id="pinned-heading" className="scripture-doc-section-title">Pinned</h2>
-                        <span>{pinnedDocs.length}</span>
-                      </div>
+                  <section className="scripture-doc-library" aria-label="Document library">
+                    <div className="scripture-doc-summary" role="status">
+                      <span>{resultCount}</span>
+                      {indexing ? <span>Searching document content…</span> : incomplete && <span>Some document content couldn’t be searched.</span>}
+                    </div>
+                    {matchingDocs.length ? (
                       <ul className="scripture-doc-grid">
-                        {pinnedDocs.map((doc) => (
-                          <li key={doc.id}>
-                            <Card className="scripture-doc-card" size="sm">
-                              <div className="scripture-doc-card-preview">
-                                <DocumentPreview documentMeta={doc} />
-                                <DocumentOpenLink
-                                  documentMeta={doc}
-                                  className="scripture-doc-card-preview-open"
-                                  ariaLabel={`Open ${doc.name}`}
-                                />
-                              </div>
-                              <CardContent className="scripture-doc-card-content">
-                                {editingId === doc.id ? (
-                                  <Input
-                                    autoFocus
-                                    defaultValue={doc.name}
-                                    onBlur={(e) => {
-                                      handleRename(doc.id, e.target.value)
-                                      setEditingId(null)
-                                    }}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') e.currentTarget.blur()
-                                      if (e.key === 'Escape') setEditingId(null)
-                                    }}
-                                  />
-                                ) : (
-                                  <DocumentOpenLink
-                                    documentMeta={doc}
-                                    className="scripture-doc-card-name"
-                                  >
-                                    {doc.name}
-                                  </DocumentOpenLink>
-                                )}
-
+                        {matchingDocs.map((doc) => (
+                          <li key={doc.id} className="scripture-doc-card">
+                            <div className="scripture-doc-card-preview">
+                              <DocumentPreview documentMeta={doc} />
+                            </div>
+                            <div className="scripture-doc-card-body">
+                              <div className="scripture-doc-card-details">
+                                <div className="scripture-doc-card-title">
+                                  {editingId === doc.id ? (
+                                    <Input
+                                      ref={renameInput}
+                                      aria-label="Document name"
+                                      defaultValue={doc.name}
+                                      onBlur={(event) => {
+                                        handleRename(doc.id, event.target.value)
+                                        setEditingId(null)
+                                      }}
+                                      onKeyDown={(event) => {
+                                        if (event.key === 'Enter') event.currentTarget.blur()
+                                        if (event.key === 'Escape') setEditingId(null)
+                                      }}
+                                    />
+                                  ) : (
+                                    <DocumentOpenLink documentMeta={doc} className="scripture-doc-card-link">
+                                      {doc.name}
+                                    </DocumentOpenLink>
+                                  )}
+                                  {doc.pinned && <Pin className="scripture-doc-pin" role="img" aria-label="Pinned" />}
+                                </div>
                                 <div className="scripture-doc-card-meta">
                                   <span>{plural(doc.pageIds.length, 'page')}</span>
-                                  <span>Updated {relativeTime(doc.updatedAt)}</span>
+                                  <span>Edited {relativeTime(doc.updatedAt)}</span>
                                 </div>
-
-                                <div className="scripture-doc-card-actions">
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        onClick={() => handleTogglePin(doc.id)}
-                                        aria-label="Unpin"
-                                      >
-                                        <PinOff />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>Unpin</TooltipContent>
-                                  </Tooltip>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        onClick={() => setEditingId(doc.id)}
-                                        aria-label="Rename"
-                                      >
-                                        <Pencil />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>Rename</TooltipContent>
-                                  </Tooltip>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        onClick={() => setPendingDeleteId(doc.id)}
-                                        aria-label="Delete"
-                                      >
-                                        <Trash2 />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>Delete</TooltipContent>
-                                  </Tooltip>
-                                </div>
-                              </CardContent>
-                            </Card>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-
-                  <section className="scripture-doc-section" aria-labelledby="all-documents-heading">
-                    <div className="scripture-doc-browser-heading">
-                      <div className="scripture-doc-section-heading">
-                        <h2 id="all-documents-heading" className="scripture-doc-section-title">
-                          {pinnedDocs.length > 0 ? 'Other documents' : 'All documents'}
-                        </h2>
-                        <span>{docs.length - pinnedDocs.length}</span>
-                      </div>
-                      <div className="scripture-doc-search">
-                        <Search />
-                        <Input
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search names and content…"
-                          aria-label="Search documents"
-                        />
-                        {searchQuery && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => setSearchQuery('')}
-                            aria-label="Clear search"
-                          >
-                            <X />
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                    {indexing && <span className="scripture-doc-indexing">Indexing document content…</span>}
-
-                    {isSearching && otherDocs.length === 0 ? (
-                      <div className="scripture-doc-no-results">
-                        <Search />
-                        <p>No documents match &ldquo;{searchQuery.trim()}&rdquo;</p>
-                        <Button variant="ghost" size="sm" onClick={() => setSearchQuery('')}>
-                          Clear search
-                        </Button>
-                      </div>
-                    ) : otherDocs.length === 0 ? (
-                      <div className="scripture-doc-no-results">
-                        <Pin />
-                        <p>Every document is pinned above.</p>
-                      </div>
-                    ) : (
-                      <ul className="scripture-doc-list">
-                        {otherDocs.map((doc) => (
-                          <li key={doc.id} className="scripture-doc-list-item">
-                            <div className="scripture-doc-list-icon">
-                              <FileCode />
-                            </div>
-
-                            {editingId === doc.id ? (
-                              <Input
-                                autoFocus
-                                defaultValue={doc.name}
-                                className="h-7 flex-1"
-                                onBlur={(e) => {
-                                  handleRename(doc.id, e.target.value)
-                                  setEditingId(null)
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') e.currentTarget.blur()
-                                  if (e.key === 'Escape') setEditingId(null)
-                                }}
-                              />
-                            ) : (
-                              <DocumentOpenLink
-                                documentMeta={doc}
-                                className="scripture-doc-list-name"
-                              >
-                                {doc.name}
-                              </DocumentOpenLink>
-                            )}
-
-                            <span className="scripture-doc-list-pages">
-                              {plural(doc.pageIds.length, 'page')}
-                            </span>
-                            <span className="scripture-doc-list-time">Updated {relativeTime(doc.updatedAt)}</span>
-
-                            <div className="scripture-doc-list-actions">
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    onClick={() => handleTogglePin(doc.id)}
-                                    aria-label="Pin"
-                                  >
-                                    <Pin />
+                              </div>
+                              <DropdownMenu.Root>
+                                <DropdownMenu.Trigger asChild>
+                                  <Button variant="ghost" size="icon-sm" className="scripture-doc-card-actions" aria-label={`Actions for ${doc.name}`}>
+                                    <Ellipsis />
                                   </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Pin</TooltipContent>
-                              </Tooltip>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    onClick={() => setEditingId(doc.id)}
-                                    aria-label="Rename"
-                                  >
-                                    <Pencil />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Rename</TooltipContent>
-                              </Tooltip>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    onClick={() => setPendingDeleteId(doc.id)}
-                                    aria-label="Delete"
-                                  >
-                                    <Trash2 />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Delete</TooltipContent>
-                              </Tooltip>
+                                </DropdownMenu.Trigger>
+                                <DropdownMenu.Portal>
+                                  <DropdownMenu.Content className="scripture-node-menu is-compact" align="end" sideOffset={5}
+                                    onCloseAutoFocus={(event) => {
+                                      if (editingId !== doc.id && pendingDeleteId !== doc.id) return
+                                      event.preventDefault()
+                                      if (editingId === doc.id) renameInput.current?.focus()
+                                    }}>
+                                    <DropdownMenu.Item className="scripture-node-menu-item" onSelect={() => handleTogglePin(doc.id)}>
+                                      {doc.pinned ? <><PinOff /> Unpin</> : <><Pin /> Pin</>}
+                                    </DropdownMenu.Item>
+                                    <DropdownMenu.Item className="scripture-node-menu-item" onSelect={() => setEditingId(doc.id)}>
+                                      <Pencil /> Rename
+                                    </DropdownMenu.Item>
+                                    <DropdownMenu.Item className="scripture-node-menu-item is-destructive" onSelect={() => setPendingDeleteId(doc.id)}>
+                                      <Trash2 /> Delete
+                                    </DropdownMenu.Item>
+                                  </DropdownMenu.Content>
+                                </DropdownMenu.Portal>
+                              </DropdownMenu.Root>
                             </div>
                           </li>
                         ))}
                       </ul>
+                    ) : !indexing && (
+                      <div className="scripture-doc-no-results">
+                        <Search aria-hidden="true" />
+                        <p>{incomplete ? 'No matches in searchable documents.' : `No documents match “${searchQuery.trim()}”.`}</p>
+                      </div>
                     )}
                   </section>
                 </div>

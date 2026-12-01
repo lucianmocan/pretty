@@ -16,6 +16,7 @@
   color-scheme: light;
   --scripture-ui-scale: 1;
   --scripture-ui-rem: 16px;
+  --scripture-header-gutter: 1.25rem;
   /* Content-space defaults for auto-sized authoring surfaces. These stay in
      px intentionally: the canvas has its own zoom model, independent of the
      surrounding UI's responsive rem scale. */
@@ -206,13 +207,7 @@ html[data-scripture-reduced-motion='true'] *::after {
   flex: 1;
   width: 100%;
   padding: 2.5rem 1.5rem 6rem;
-  /* Same dot-grid as .scripture-canvas-area -- a flat, empty background
-     behind a short document list on a wide viewport reads as blank/unstyled;
-     this ties the dashboard visually to the editor's own canvas instead of
-     leaving the surrounding space looking like an unfinished void. */
-  background-color: var(--card);
-  background-image: radial-gradient(var(--border) 1px, transparent 1px);
-  background-size: 1.375rem 1.375rem;
+  background: var(--background);
 }
 
 .scripture-error-text {
@@ -2303,22 +2298,16 @@ html[data-scripture-panning] .scripture-node-controls {
    inside are real shadcn components (Button/Input/Select/Switch/etc).
 --------------------------------------------------------------------------- */
 
-/* The dashboard's PageToolbar (components/layout/page-toolbar.tsx) -- a
-   flush, full-bleed header bar sitting at the very top of the viewport,
-   matching .scripture-app-menubar's compact treatment without introducing
-   a floating rounded card. Lives OUTSIDE
-   .scripture-page now (see scripture-dashboard-shell), so it's never
-   constrained by that content area's own max-width/padding. */
+/* Shared full-width header for the dashboard and editor. */
 .scripture-toolbar {
   display: flex;
   align-items: center;
   gap: 0.875rem;
-  flex-wrap: wrap;
   width: 100%;
   height: 2.75rem;
   flex-shrink: 0;
-  padding: 0 1.25rem;
-  border-bottom: 0;
+  padding-inline: var(--scripture-header-gutter);
+  border-bottom: 1px solid var(--border);
   background: var(--card);
 }
 
@@ -2362,14 +2351,7 @@ html[data-scripture-panning] .scripture-node-controls {
 .scripture-app-menubar {
   position: relative;
   z-index: 31;
-  display: flex;
-  align-items: center;
   gap: 0.625rem;
-  flex-shrink: 0;
-  height: 2.75rem;
-  padding: 0 0.625rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--card);
   font-family: var(--font-geist-sans), sans-serif;
 }
 
@@ -2404,6 +2386,8 @@ html[data-scripture-panning] .scripture-node-controls {
   justify-content: center;
   width: 1.75rem;
   height: 1.75rem;
+  /* Align the centered 1rem icon with the dashboard wordmark. */
+  margin-inline-start: -0.375rem;
   border-radius: var(--radius-sm);
   color: var(--muted-foreground);
   flex-shrink: 0;
@@ -2758,8 +2742,7 @@ html[data-scripture-panning] .scripture-node-controls {
   background: transparent;
 }
 
-.scripture-page-card-open,
-.scripture-doc-card-preview-open {
+.scripture-page-card-open {
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -2769,8 +2752,7 @@ html[data-scripture-panning] .scripture-node-controls {
   cursor: pointer;
 }
 
-.scripture-page-card-open:focus-visible,
-.scripture-doc-card-preview-open:focus-visible {
+.scripture-page-card-open:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -3px;
 }
@@ -2829,6 +2811,17 @@ html[data-scripture-panning] .scripture-node-controls {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
+}
+
+.scripture-page-preview-surface[data-fit='cover'] .scripture-page-preview-document {
+  top: 0;
+  transform: translateX(-50%) scale(var(--scripture-preview-scale, 1));
+  transform-origin: top center;
+}
+
+.scripture-page-preview-surface[data-fit='cover'] .scripture-page-preview-image {
+  object-fit: cover;
+  object-position: center top;
 }
 
 .scripture-page-card-footer {
@@ -4407,458 +4400,222 @@ button.scripture-page-name {
   top: 0.1875rem;
 }
 
+.scripture-dashboard-shell {
+  --scripture-library-accent: light-dark(#4a5299, #afb7fa);
+  background: var(--background);
+}
+
 .scripture-dashboard-shell .scripture-page {
-  padding: 2rem 1.5rem 5rem;
+  flex: 1;
+  padding: clamp(1rem, 2vw, 2rem) var(--scripture-header-gutter) 4rem;
+  background: var(--background);
 }
 
 .scripture-dashboard-main {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 65rem;
+  min-width: 0;
 }
 
 .scripture-dashboard-overview {
   display: flex;
-  align-items: flex-start;
-  gap: 0.5rem 1.25rem;
-  flex-wrap: wrap;
-  width: 100%;
-  padding: 0.5rem 0;
-  border-bottom: 0;
-}
-
-.scripture-dashboard-heading {
-  display: flex;
-  flex: 1;
-  min-width: 17.5rem;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.scripture-dashboard-eyebrow {
-  color: var(--muted-foreground);
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-.scripture-dashboard-heading h2 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 620;
-  letter-spacing: -0.025em;
-}
-
-.scripture-dashboard-heading p {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-}
-
-.scripture-dashboard-stats {
-  display: flex;
   align-items: center;
-  gap: 0.375rem;
-  flex-basis: 100%;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.125rem;
 }
 
-.scripture-dashboard-stats span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  min-height: 1.5rem;
-  padding: 0.1875rem 0.5rem;
-  border-radius: 62.4375rem;
-  background: color-mix(in srgb, var(--muted) 70%, transparent);
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-}
-
-.scripture-dashboard-stats svg {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-
-.scripture-dashboard-content {
-  display: flex;
-  flex-direction: column;
-  gap: 1.875rem;
-  width: 100%;
-  padding-top: 0.75rem;
-}
-
-.scripture-dashboard-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  margin-top: 2rem;
-  padding: 3rem 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--card) 88%, transparent);
-  text-align: center;
-}
-
-.scripture-dashboard-empty h3 {
-  margin: 1.125rem 0 0.3125rem;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.scripture-dashboard-empty > p {
-  max-width: 26.875rem;
-  margin: 0 0 1.125rem;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.55;
-}
-
-.scripture-empty-preview {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  width: 13.125rem;
-  height: 5.5rem;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background-color: var(--background);
-  background-image: radial-gradient(color-mix(in srgb, var(--border) 75%, transparent) 1px, transparent 1px);
-  background-size: 0.875rem 0.875rem;
-  box-shadow: var(--shadow-md);
-}
-
-.scripture-empty-preview-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--ring) 16%, var(--muted));
-  color: var(--foreground);
-}
-
-.scripture-empty-preview-icon svg {
-  width: 0.9375rem;
-  height: 0.9375rem;
-}
-
-.scripture-empty-preview-lines {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.4375rem;
-}
-
-.scripture-empty-preview-lines i {
-  display: block;
-  width: 78%;
-  height: 0.1875rem;
-  border-radius: 6.1875rem;
-  background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
-}
-
-.scripture-empty-preview-lines i:nth-child(2) {
-  width: 100%;
-  background: color-mix(in srgb, var(--ring) 50%, transparent);
-}
-
-.scripture-empty-preview-lines i:nth-child(3) {
-  width: 62%;
-}
+.scripture-dashboard-create { flex: none; }
 
 .scripture-dashboard-local-note {
   display: inline-flex;
   align-items: center;
-  gap: 0.3125rem;
-  margin-top: 0.875rem;
+  gap: 0.375rem;
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 
 .scripture-dashboard-local-note svg {
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
-.scripture-doc-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  width: 100%;
+.scripture-dashboard-empty {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16.25rem, 1fr));
-  gap: 0.75rem;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
 }
 
-/* Wraps the Pinned cards grid and the All-documents list below it -- each
-   gets its own optional heading. */
-.scripture-doc-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  width: 100%;
-}
-
-.scripture-doc-section-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted-foreground);
-  margin: 0;
-}
-
-.scripture-doc-section-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.4375rem;
-}
-
-.scripture-doc-section-heading > span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.125rem;
-  height: 1.125rem;
-  padding: 0 0.3125rem;
-  border-radius: 62.4375rem;
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 0.625rem;
-}
-
-.scripture-doc-card {
-  gap: 0;
-  padding: 0;
-  transition: box-shadow 140ms ease;
-}
-
-.scripture-doc-card:hover {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 35%, transparent);
-}
-
-.scripture-doc-card-preview {
-  position: relative;
-  display: flex;
-  box-sizing: border-box;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  padding: 0;
-  overflow: hidden;
-  border-bottom: 1px solid var(--border);
-  background-color: color-mix(in srgb, var(--background) 82%, var(--card));
-  background-image: radial-gradient(color-mix(in srgb, var(--border) 62%, transparent) 1px, transparent 1px);
-  background-size: 0.9375rem 0.9375rem;
-}
-
-.scripture-doc-card-content {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.4375rem 0.625rem;
-  padding: 0.6875rem 0.75rem 0.625rem;
-}
-
-.scripture-doc-card-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--foreground);
-  font-size: 0.8125rem;
-  font-weight: 550;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.scripture-doc-card-name:hover {
-  text-decoration: underline;
-}
-
-.scripture-doc-card-meta {
-  display: flex;
-  grid-column: 1;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-}
-
-.scripture-doc-card-meta span + span::before {
-  content: '·';
-  margin-right: 0.375rem;
-}
-
-.scripture-doc-card-actions {
-  display: flex;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-items: center;
-  align-self: center;
-  gap: 0.0625rem;
-}
-
-.scripture-doc-browser-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
+.scripture-dashboard-empty svg { color: var(--scripture-library-accent); }
+.scripture-dashboard-empty h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.scripture-dashboard-empty p { margin: 0; color: var(--muted-foreground); font-size: 0.875rem; }
 
 .scripture-doc-search {
   position: relative;
-  width: min(20rem, 48%);
+  flex: 0 1 24rem;
+  min-width: 0;
 }
 
 .scripture-doc-search > svg {
   position: absolute;
   top: 50%;
-  left: 0.5625rem;
-  z-index: 1;
-  width: 0.8125rem;
-  height: 0.8125rem;
+  left: 0.6875rem;
+  width: 1rem;
+  height: 1rem;
   transform: translateY(-50%);
   color: var(--muted-foreground);
   pointer-events: none;
 }
 
 .scripture-doc-search [data-slot='input'] {
-  height: 1.875rem;
-  padding-right: 1.875rem;
-  padding-left: 1.8125rem;
-  font-size: 0.75rem;
+  padding-inline: 2.125rem 0.625rem;
+  background: var(--card);
+}
+
+.scripture-doc-search:has(button) [data-slot='input'] { padding-inline-end: 2rem; }
+
+.scripture-doc-search input::-webkit-search-cancel-button {
+  appearance: none;
 }
 
 .scripture-doc-search [data-slot='button'] {
   position: absolute;
   top: 50%;
-  right: 0.1875rem;
+  right: 0.3125rem;
   transform: translateY(-50%);
 }
 
-.scripture-doc-indexing {
-  align-self: flex-end;
-  margin-top: -0.375rem;
+.scripture-doc-library { min-width: 0; }
+
+.scripture-doc-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.875rem;
+  min-height: 1.5rem;
+  margin-bottom: 0.5rem;
   color: var(--muted-foreground);
-  font-size: 0.625rem;
+  font-size: 0.8125rem;
 }
 
-/* The main "All documents" list -- a single bordered, full-width block
-   instead of a sparse card grid. A grid with only a handful of items
-   leaves most of its row empty (cards only take up as much width as they
-   need); a full-width list row always fills the available space, so the
-   page reads as populated even with just one or two documents. */
-.scripture-doc-list {
-  list-style: none;
+.scripture-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.25rem), 1fr));
+  gap: clamp(0.875rem, 1.4vw, 1.375rem);
   margin: 0;
   padding: 0;
-  width: 100%;
+  list-style: none;
+}
+
+.scripture-doc-card {
+  position: relative;
+  min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 
-.scripture-doc-list-item {
+.scripture-doc-card:hover {
+  border-color: color-mix(in srgb, var(--scripture-library-accent) 35%, var(--border));
+}
+
+.scripture-doc-card-preview {
   display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-height: 2.75rem;
-  padding: 0.4375rem 0.625rem;
-  transition: background 0.12s;
-}
-
-.scripture-doc-list-item + .scripture-doc-list-item {
-  border-top: 1px solid var(--border);
-}
-
-.scripture-doc-list-item:hover {
-  background: var(--accent);
-}
-
-.scripture-doc-list-name {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  white-space: nowrap;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
-  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
-.scripture-doc-list-icon {
+.scripture-doc-card-preview .scripture-page-preview-surface {
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+.scripture-doc-card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+}
+
+.scripture-doc-card-details {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.scripture-doc-card-title {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  flex-shrink: 0;
-  border-radius: var(--radius-sm);
-  background: var(--muted);
-  color: var(--muted-foreground);
+  gap: 0.4375rem;
+  min-width: 0;
 }
 
-.scripture-doc-list-icon svg {
+.scripture-doc-card-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
+.scripture-doc-card-link::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: var(--radius-lg);
+  content: '';
+}
+
+.scripture-doc-card-link:focus-visible::after {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.scripture-doc-card-actions {
+  position: relative;
+  z-index: 3;
+}
+
+.scripture-doc-pin {
+  flex: none;
   width: 0.8125rem;
   height: 0.8125rem;
+  color: var(--scripture-library-accent);
 }
 
-.scripture-doc-list-name:hover {
-  text-decoration: underline;
-}
-
-.scripture-doc-list-time {
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
-  flex-shrink: 0;
-}
-
-.scripture-doc-list-pages {
-  min-width: 3.375rem;
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-  text-align: right;
-}
-
-.scripture-doc-list-actions {
+.scripture-doc-card-meta {
   display: flex;
-  align-items: center;
-  gap: 0.0625rem;
-  opacity: 0.35;
-  transition: opacity 120ms ease;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.375rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
 }
 
-.scripture-doc-list-item:hover .scripture-doc-list-actions,
-.scripture-doc-list-item:focus-within .scripture-doc-list-actions {
-  opacity: 1;
+.scripture-doc-card-meta span + span::before {
+  margin-right: 0.375rem;
+  content: '·';
 }
 
 .scripture-doc-no-results {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4375rem;
-  padding: 1.875rem 1rem;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
   color: var(--muted-foreground);
-  text-align: center;
 }
 
-.scripture-doc-no-results > svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
-.scripture-doc-no-results p {
-  margin: 0;
-  font-size: 0.75rem;
-}
+.scripture-doc-no-results svg { width: 1.125rem; height: 1.125rem; }
+.scripture-doc-no-results p { margin: 0; overflow-wrap: anywhere; }
 
 .scripture-template-card {
   display: flex;
@@ -4901,38 +4658,17 @@ button.scripture-page-name {
   width: 1rem;
 }
 
-@media (max-width: 720px) {
-  .scripture-dashboard-shell .scripture-page {
-    padding: 1.5rem 1rem 4rem;
-  }
+@media (max-width: 600px) {
+  :root { --scripture-header-gutter: 0.75rem; }
+  .scripture-dashboard-shell .scripture-toolbar { gap: 0.5rem; }
+  .scripture-dashboard-local-note { white-space: nowrap; }
+  .scripture-doc-grid { grid-template-columns: minmax(0, 1fr); }
+}
 
-  .scripture-dashboard-overview {
-    gap: 0.875rem;
-  }
-
-  .scripture-dashboard-stats {
-    flex-wrap: wrap;
-  }
-
-  .scripture-doc-browser-heading {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .scripture-doc-search {
-    width: 100%;
-  }
-
-  .scripture-doc-list-pages {
-    display: none;
-  }
-
-  .scripture-doc-list-time {
-    max-width: 6.25rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+@media (max-width: 360px) {
+  .scripture-dashboard-overview { gap: 0.5rem; }
+  .scripture-dashboard-create { padding-inline: 0.625rem; font-size: 0.75rem; }
+  .scripture-dashboard-local-note { font-size: 0.6875rem; }
 }
 
 .scripture-template-card:hover {

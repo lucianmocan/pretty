@@ -21,6 +21,8 @@ export function DocumentPreview({ documentMeta }: { documentMeta: DocumentMeta }
     <PagePreviewSurface
       key={`${pageId}:${documentMeta.updatedAt}`}
       pageId={pageId}
+      fit="cover"
+      priority="foreground"
       pageNumber={pageNumber?.number}
       pageNumberSettings={pageNumberSettings}
     />

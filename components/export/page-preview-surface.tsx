@@ -19,6 +19,7 @@ interface PagePreviewSurfaceProps {
   pageNumber?: number
   pageNumberSettings?: PageNumberSettings
   priority?: 'foreground' | 'background'
+  fit?: 'contain' | 'cover'
 }
 
 /**
@@ -40,6 +41,7 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
   pageNumber,
   pageNumberSettings,
   priority = 'background',
+  fit = 'contain',
 }: PagePreviewSurfaceProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const documentRef = useRef<HTMLDivElement>(null)
@@ -176,7 +178,10 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
               const pageHeight = page.offsetHeight
               if (pageWidth <= 0 || pageHeight <= 0) return
               const updateScale = () => {
-                setScale(Math.min(viewport.clientWidth / pageWidth, viewport.clientHeight / pageHeight))
+                if (!page.offsetWidth || !page.offsetHeight || !viewport.clientWidth || !viewport.clientHeight) return
+                const widthScale = viewport.clientWidth / page.offsetWidth
+                const heightScale = viewport.clientHeight / page.offsetHeight
+                setScale(fit === 'cover' ? Math.max(widthScale, heightScale) : Math.min(widthScale, heightScale))
               }
               geometryObserver?.disconnect()
               geometryObserver = new ResizeObserver(updateScale)
@@ -247,12 +252,12 @@ export const PagePreviewSurface = memo(function PagePreviewSurface({
       readinessObserver?.disconnect()
       geometryObserver?.disconnect()
     }
-  }, [mounted, pageId, previewKey, variant])
+  }, [fit, mounted, pageId, previewKey, variant])
 
   const hasVisiblePreview = ready || cachedSnapshot != null
 
   return (
-    <div ref={viewportRef} className="scripture-page-preview-surface" aria-hidden="true">
+    <div ref={viewportRef} className="scripture-page-preview-surface" data-fit={fit} aria-hidden="true">
       {!hasVisiblePreview && (
         <div className={failed
           ? 'scripture-page-preview-placeholder is-error'

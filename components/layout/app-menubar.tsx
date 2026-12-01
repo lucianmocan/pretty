@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Check, ChevronRight, Home, LoaderCircle, Settings2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { SettingsDialog } from '@/components/settings/settings-dialog'
+import { PageToolbar } from '@/components/layout/page-toolbar'
 import { PendingRouteLoading } from '@/components/layout/route-loading'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,7 +27,7 @@ export function AppMenubar({
 
   return (
     <>
-      <div className="scripture-app-menubar">
+      <PageToolbar className="scripture-app-menubar">
         <div className="scripture-document-identity">
           <Link href="/dashboard" className="scripture-home-link" aria-label="Back to workspace" title="Back to workspace">
             <Home size={16} />
@@ -70,14 +71,13 @@ export function AppMenubar({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 gap-1.5 px-2 text-xs"
             onClick={() => setSettingsOpen(true)}
           >
             <Settings2 />
             Settings
           </Button>
         </div>
-      </div>
+      </PageToolbar>
 
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </>
