@@ -1,147 +1,170 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import localFont from 'next/font/local'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import {
-  ArrowRight,
-  Download,
-  HardDrive,
-  Languages,
-  Moon,
-  MoveUpRight,
-  Sun,
-} from 'lucide-react'
-import { createDocument } from '@/lib/documents/manifest'
-import { setAppTheme, useAppTheme } from '@/lib/app-preferences'
+import { ArrowDown, ArrowRight, MoveUpRight, Moon, Sun } from 'lucide-react'
+import { Tabs } from 'radix-ui'
 import { Button } from '@/components/ui/button'
+import { PendingRouteLoading } from '@/components/layout/route-loading'
+import { setAppTheme, useAppTheme } from '@/lib/app-preferences'
+import { createDocument } from '@/lib/documents/manifest'
+import { EXAMPLE_PROJECTS, type ExampleProjectId } from '@/lib/documents/example-catalog'
+import styles from './landing.module.css'
+
+const display = localFont({
+  src: [
+    { path: './fonts/instrument-serif-regular-latin.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/instrument-serif-italic-latin.woff2', weight: '400', style: 'italic' },
+  ],
+  variable: '--landing-display-font',
+})
 
 export default function PrettyHomePage() {
   const router = useRouter()
   const theme = useAppTheme()
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
   const [systemDark, setSystemDark] = useState(false)
+  const [creating, setCreating] = useState<ExampleProjectId | 'blank' | null>(null)
+  const [error, setError] = useState<{ section: 'hero' | 'examples'; message: string } | null>(null)
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const updateSystemTheme = () => setSystemDark(media.matches)
-    updateSystemTheme()
-    media.addEventListener('change', updateSystemTheme)
-    return () => media.removeEventListener('change', updateSystemTheme)
+    const update = () => setSystemDark(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
   }, [])
 
   const isDark = theme === 'dark' || (theme === 'system' && systemDark)
 
-  async function handleNewProject() {
+  async function openProject(example?: ExampleProjectId) {
     if (creating) return
-    setCreating(true)
-    setCreateError(null)
+    setCreating(example ?? 'blank')
+    setError(null)
     try {
-      const document = await createDocument()
-      router.push(`/doc/${document.id}?new=1`)
-    } catch (error) {
-      setCreating(false)
-      setCreateError(error instanceof Error ? error.message : 'Could not create a project.')
+      if (example) {
+        const { createExampleProject } = await import('@/lib/documents/create-example-project')
+        const document = await createExampleProject(example)
+        router.push(`/doc/${document.id}`)
+      } else {
+        const document = await createDocument()
+        router.push(`/doc/${document.id}?new=1`)
+      }
+    } catch (cause) {
+      setCreating(null)
+      setError({ section: example ? 'examples' : 'hero', message: cause instanceof Error ? cause.message : 'Could not create a project.' })
     }
   }
 
   return (
-    <div className="scripture-landing">
-      <header className="scripture-landing-nav">
-        <Link href="/" className="scripture-landing-logo" aria-label="Pretty home">
-          pretty
-        </Link>
-        <nav className="scripture-landing-nav-links" aria-label="Main navigation">
-          <a href="https://github.com/lucianmocan/scripture" target="_blank" rel="noopener noreferrer">
-            <span className="scripture-github-mark" aria-hidden="true" />
-            GitHub
-          </a>
-        </nav>
-      </header>
+    <div className={`${styles.page} ${display.variable}`}>
+      <div className={styles.container}>
+        <header className={styles.header}>
+          <Link href="/" className={styles.wordmark} aria-label="Pretty home">Pretty</Link>
+          <nav aria-label="Main navigation">
+            <a href="#examples" className={styles.examplesLink}>Examples</a>
+            <Link href="/dashboard">
+              Open workspace <MoveUpRight aria-hidden="true" />
+              <PendingRouteLoading label="Opening workspace…" />
+            </Link>
+          </nav>
+        </header>
 
-      <main>
-        <section className="scripture-landing-hero">
-          <div className="scripture-hero-copy">
-            <h1>
-              Nice
-              <span>Code.</span>
-            </h1>
-            <p>
-              Pretty turns code, context, and annotation into clear visual narratives—without flattening your
-              work into another forgettable screenshot.
-            </p>
-            <div className="scripture-hero-actions">
-              <Button size="lg" onClick={handleNewProject} disabled={creating}>
-                {creating ? 'Opening your canvas…' : 'Start a new project'}
-                {!creating && <ArrowRight />}
-              </Button>
-              <Button size="lg" variant="outline" asChild>
-                <Link href="/dashboard">
-                  Open workspace
-                  <MoveUpRight />
-                </Link>
-              </Button>
-            </div>
-            {createError && <p className="scripture-error-text" role="alert">{createError}</p>}
-            <div className="scripture-hero-privacy">
-              <strong>Completely free. Open source.</strong>
-              <span className="scripture-hero-local-note">
-                <HardDrive />
-                No account or cloud sync. Everything stays in this browser.
-              </span>
-              <div className="scripture-hero-facts" aria-label="Product highlights">
-                <span>
-                  <Languages />
-                  235+ languages
-                </span>
-                <i />
-                <span>
-                  <Download />
-                  PNG + PDF export
-                </span>
+        <main>
+          <section className={styles.hero} aria-labelledby="landing-heading">
+            <h1 id="landing-heading"><span>Make your</span>{' '}<span>ideas <em>visible.</em></span></h1>
+            <div className={styles.heroDetail}>
+              <p>Design a board, build a presentation, or explain an idea on a flexible canvas for text, images, and code.</p>
+              <div className={styles.actions}>
+                <Button className={styles.primary} size="lg" onClick={() => void openProject()} disabled={creating !== null}>
+                  {creating === 'blank' ? 'Opening project…' : 'Start a project'}
+                  <ArrowRight aria-hidden="true" />
+                </Button>
+                <a href="#examples">See examples <ArrowDown aria-hidden="true" /></a>
               </div>
+              {error?.section === 'hero' && <p className={styles.error} role="alert">{error.message}</p>}
             </div>
-          </div>
+          </section>
 
-          <div className="scripture-product-stage">
-            <div className="scripture-product-glow" />
-            <div className="scripture-product-screenshot">
-              <Image
-                src="/pretty-editor-preview.png"
-                alt="The Pretty editor showing a before-and-after TypeScript composition"
-                width={2914}
-                height={1808}
-                sizes="(max-width: 1050px) calc(100vw - 3rem), 58vw"
-                priority
-              />
+          <section id="examples" className={styles.showcase} aria-label="Example projects">
+            <Tabs.Root defaultValue={EXAMPLE_PROJECTS[0].id}>
+              <Tabs.List className={styles.tabs} aria-label="Explore example projects">
+                {EXAMPLE_PROJECTS.map((example) => (
+                  <Tabs.Trigger key={example.id} value={example.id} className={styles.tab}>{example.label}</Tabs.Trigger>
+                ))}
+              </Tabs.List>
+              {EXAMPLE_PROJECTS.map((example, index) => (
+                <Tabs.Content key={example.id} value={example.id} className={styles.example}>
+                  <ul className={styles.art}>
+                    {example.previews.map((preview, previewIndex) => (
+                      <li key={preview.src}>
+                        <a className={styles.preview} href={preview.src} target="_blank" rel="noopener noreferrer" aria-label={`View ${preview.label} full size`}>
+                          <Image
+                            src={preview.src}
+                            alt={preview.alt}
+                            width={3840}
+                            height={2160}
+                            quality={90}
+                            sizes="(max-width: 680px) 80vw, (max-width: 1400px) 31vw, 480px"
+                            loading={index === 0 ? 'eager' : 'lazy'}
+                            fetchPriority={index === 0 && previewIndex === 0 ? 'high' : undefined}
+                          />
+                          <span>{preview.label}<MoveUpRight aria-hidden="true" /></span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className={styles.exampleCaption}>
+                    <div>
+                      <h2>{example.name}</h2>
+                      <p>{example.description}</p>
+                    </div>
+                    <Button className={styles.secondary} variant="outline" size="lg" onClick={() => void openProject(example.id)} disabled={creating !== null}>
+                      {creating === example.id ? 'Making your copy…' : 'Use this example'}
+                      <ArrowRight aria-hidden="true" />
+                    </Button>
+                  </div>
+                </Tabs.Content>
+              ))}
+            </Tabs.Root>
+            {error?.section === 'examples' && <p className={styles.error} role="alert">{error.message}</p>}
+          </section>
+
+          <section className={styles.overview} aria-labelledby="landing-workflow">
+            <div className={styles.overviewCopy}>
+              <h2 id="landing-workflow">From first draft to ready to share.</h2>
+              <ul>
+                <li><strong>Arrange freely.</strong> Place text, images, and code on the canvas. Add pages as the idea grows.</li>
+                <li><strong>Pick up where you left off.</strong> Work saves in this browser, and Version History brings earlier versions back.</li>
+                <li><strong>Share the result.</strong> Export a PNG or a multi-page PDF.</li>
+              </ul>
             </div>
+            <Image
+              src="/showcase/pretty-workspace.jpg"
+              width={2880}
+              height={1800}
+              quality={90}
+              sizes="(max-width: 850px) 92vw, (max-width: 1280px) 55vw, 700px"
+              alt="The Pretty workspace with the Farfield board on the canvas, layers on the left, and editing controls on the right."
+              className={styles.workspace}
+            />
+          </section>
+        </main>
+
+        <footer className={styles.footer}>
+          <p>Free and open source. No account needed.</p>
+          <div>
+            <a href="https://github.com/lucianmocan/scripture" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="https://github.com/lucianmocan/scripture/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0</a>
+            <a href="https://github.com/lucianmocan/scripture/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">Third-party licenses</a>
+            <button type="button" onClick={() => setAppTheme(isDark ? 'light' : 'dark')} aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}>
+              {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </button>
           </div>
-        </section>
-
-        <section className="scripture-landing-cta">
-          <h2>Give the code some room to speak.</h2>
-        </section>
-      </main>
-
-      <footer className="scripture-landing-footer">
-        <Link href="/" className="scripture-landing-logo" aria-label="Pretty home">pretty</Link>
-        <div>
-          <p>Free and open source</p>
-          <a href="https://github.com/lucianmocan/scripture/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0</a>
-          <a href="https://github.com/lucianmocan/scripture/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">Third-party licenses</a>
-          <button
-            type="button"
-            className="scripture-landing-theme-toggle"
-            onClick={() => setAppTheme(isDark ? 'light' : 'dark')}
-            aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-            title={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-          >
-            {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-          </button>
-        </div>
-      </footer>
+        </footer>
+      </div>
     </div>
   )
 }

@@ -64,3 +64,10 @@ cursor-anchored trackpad zooming.
 
 The packages are provided without warranty under their respective licenses.
 See the included license texts for the complete terms.
+
+## Instrument Serif
+
+The landing page uses Instrument Serif in regular and italic Latin subsets
+distributed by Google Fonts. Copyright 2022 The Instrument Serif Project
+Authors. The font is distributed under the SIL Open Font License, version 1.1.
+[License text](./LICENSES/OFL-Instrument-Serif.txt) · [Upstream project](https://github.com/Instrument/instrument-serif)

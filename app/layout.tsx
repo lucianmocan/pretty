@@ -54,36 +54,36 @@ const ibmPlexMono = localFont({
   variable: "--font-ibm-plex-mono",
 });
 
+const siteTitle = "Pretty — Make your ideas visible.";
+const siteDescription = "A flexible canvas for design boards, presentations, and visual guides. Arrange text, images, and code, then share your work as PNG or PDF.";
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://trypretty.dev"),
   title: {
-    default: "Pretty — Nice code.",
+    default: siteTitle,
     template: "%s · Pretty",
   },
-  description:
-    "A local-first design studio for turning editable code, text, images, and annotations into polished technical visuals.",
+  description: siteDescription,
   openGraph: {
-    title: "Pretty — Nice code.",
-    description:
-      "Turn editable code, context, and annotation into polished visual narratives.",
+    title: siteTitle,
+    description: siteDescription,
     url: "/",
     siteName: "Pretty",
     type: "website",
     images: [
       {
-        url: "/og-pretty.png",
-        width: 1200,
-        height: 630,
-        alt: "Pretty code composition studio",
+        url: "/showcase/farfield-board.png",
+        width: 1920,
+        height: 1080,
+        alt: "A Farfield Walking Club identity board made in Pretty",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Pretty — Nice code.",
-    description:
-      "Turn editable code, context, and annotation into polished visual narratives.",
-    images: ["/og-pretty.png"],
+    title: siteTitle,
+    description: siteDescription,
+    images: ["/showcase/farfield-board.png"],
   },
 };
 

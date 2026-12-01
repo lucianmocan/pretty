@@ -30,9 +30,32 @@ export interface DocEntry {
 }
 
 const docs = new Map<string, DocEntry>()
+const PAGE_UPDATES_STORE = 'updates'
 
 function pageDatabaseName(id: string): string {
   return `scripture:${id}`
+}
+
+/** Commit a complete new page before publishing it in the document list. */
+export function storeNewPage(id: string, doc: Y.Doc): Promise<void> {
+  const snapshot = Y.encodeStateAsUpdate(doc)
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(pageDatabaseName(id))
+    let created = false
+    request.onupgradeneeded = () => {
+      // Use the same stores and update format as y-indexeddb's live provider.
+      const updates = request.result.createObjectStore(PAGE_UPDATES_STORE, { autoIncrement: true })
+      request.result.createObjectStore('custom')
+      updates.add(snapshot)
+      created = true
+    }
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      request.result.close()
+      if (created) resolve()
+      else reject(new Error('The new page already exists.'))
+    }
+  })
 }
 
 /**
@@ -104,8 +127,8 @@ async function readStoredPageUpdates(id: string, signal: AbortSignal): Promise<U
   try {
     signal.throwIfAborted()
     // y-indexeddb stores Yjs updates by increasing key in the updates store.
-    const transaction = db.transaction('updates', 'readonly')
-    const request = transaction.objectStore('updates').getAll()
+    const transaction = db.transaction(PAGE_UPDATES_STORE, 'readonly')
+    const request = transaction.objectStore(PAGE_UPDATES_STORE).getAll()
     return await new Promise<Uint8Array[]>((resolve, reject) => {
       const cancel = () => {
         try {

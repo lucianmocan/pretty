@@ -111,11 +111,26 @@ function requireDocument(documents: DocumentMeta[], id: string): DocumentMeta {
   return doc
 }
 
-export function createDocument(name = 'Untitled'): Promise<DocumentMeta> {
+interface NewPage {
+  id: string
+  name?: string
+}
+
+export function createDocument(
+  name = 'Untitled',
+  pages: readonly [NewPage, ...NewPage[]] = [{ id: crypto.randomUUID() }],
+): Promise<DocumentMeta> {
   return updateManifest(({ documents }) => {
     const now = Date.now()
-    const id = crypto.randomUUID()
-    const doc: DocumentMeta = { id, name, createdAt: now, updatedAt: now, pageIds: [id] }
+    const pageNames = Object.fromEntries(pages.flatMap((page) => page.name ? [[page.id, page.name]] : []))
+    const doc: DocumentMeta = {
+      id: pages[0].id,
+      name,
+      createdAt: now,
+      updatedAt: now,
+      pageIds: pages.map(({ id }) => id),
+      ...(Object.keys(pageNames).length > 0 && { pageNames }),
+    }
     documents.push(doc)
     return doc
   })
