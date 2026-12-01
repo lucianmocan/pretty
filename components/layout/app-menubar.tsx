@@ -37,7 +37,7 @@ export function AppMenubar({
           <ChevronRight className="scripture-document-breadcrumb" aria-hidden="true" />
 
           <Input
-            className="scripture-document-title-input h-7 border-transparent bg-transparent px-2 text-sm font-medium shadow-none hover:border-input focus-visible:border-input"
+            className="scripture-document-title-input h-7 border-transparent bg-transparent px-2 text-sm font-medium shadow-none hover:border-input dark:bg-transparent"
             value={docName}
             onChange={(e) => onRename(e.target.value)}
             placeholder="Untitled"

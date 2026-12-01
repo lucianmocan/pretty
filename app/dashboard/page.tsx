@@ -339,7 +339,7 @@ export default function DocumentsDashboardPage() {
                                   </Button>
                                 </DropdownMenu.Trigger>
                                 <DropdownMenu.Portal>
-                                  <DropdownMenu.Content className="scripture-node-menu is-compact" align="end" sideOffset={5}
+                                  <DropdownMenu.Content className="scripture-node-menu is-compact scripture-dashboard-popup" align="end" sideOffset={5}
                                     onCloseAutoFocus={(event) => {
                                       if (editingId !== doc.id && pendingDeleteId !== doc.id) return
                                       event.preventDefault()
@@ -380,7 +380,7 @@ export default function DocumentsDashboardPage() {
       {creating && <RouteLoadingScreen label="Creating project…" mode="overlay" />}
 
       <Dialog open={showTemplatePicker} onOpenChange={setShowTemplatePicker}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="scripture-dashboard-popup sm:max-w-md">
           <DialogHeader>
             <DialogTitle>New document</DialogTitle>
             <DialogDescription>Start blank or from a starter layout.</DialogDescription>
@@ -411,7 +411,7 @@ export default function DocumentsDashboardPage() {
       </Dialog>
 
       <AlertDialog open={pendingDeleteId != null} onOpenChange={(open) => !open && setPendingDeleteId(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="scripture-dashboard-popup">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this document?</AlertDialogTitle>
             <AlertDialogDescription>
