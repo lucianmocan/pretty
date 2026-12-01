@@ -31,6 +31,10 @@ export interface DocEntry {
 
 const docs = new Map<string, DocEntry>()
 
+function pageDatabaseName(id: string): string {
+  return `scripture:${id}`
+}
+
 /**
  * One Y.Doc per document id, cached across the client session so re-renders
  * (and multiple components) share the same instance. IndexedDB-backed, so
@@ -40,7 +44,7 @@ export function getYDoc(id: string): DocEntry {
   let entry = docs.get(id)
   if (!entry) {
     const doc = new Y.Doc()
-    const persistence = new IndexeddbPersistence(`scripture:${id}`, doc)
+    const persistence = new IndexeddbPersistence(pageDatabaseName(id), doc)
     let resolveSynced!: () => void
     const synced = new Promise<void>((resolve) => {
       resolveSynced = resolve
@@ -66,6 +70,83 @@ export function getYDoc(id: string): DocEntry {
     docs.set(id, createdEntry)
   }
   return entry
+}
+
+function openStoredPage(id: string, signal: AbortSignal): Promise<IDBDatabase | null> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const request = indexedDB.open(pageDatabaseName(id))
+    let missing = false
+    const cancel = () => reject(signal.reason)
+    signal.addEventListener('abort', cancel, { once: true })
+    request.onupgradeneeded = () => {
+      // Browsers create a missing database on open. Roll that back for reads.
+      missing = true
+      request.transaction?.abort()
+    }
+    request.onerror = () => {
+      signal.removeEventListener('abort', cancel)
+      if (missing && request.error?.name === 'AbortError') resolve(null)
+      else reject(request.error)
+    }
+    request.onsuccess = () => {
+      signal.removeEventListener('abort', cancel)
+      // An open request cannot be aborted. Close the handle if it arrived late.
+      if (signal.aborted) request.result.close()
+      else resolve(request.result)
+    }
+  })
+}
+
+async function readStoredPageUpdates(id: string, signal: AbortSignal): Promise<Uint8Array[]> {
+  const db = await openStoredPage(id, signal)
+  if (!db) return []
+  try {
+    signal.throwIfAborted()
+    // y-indexeddb stores Yjs updates by increasing key in the updates store.
+    const transaction = db.transaction('updates', 'readonly')
+    const request = transaction.objectStore('updates').getAll()
+    return await new Promise<Uint8Array[]>((resolve, reject) => {
+      const cancel = () => {
+        try {
+          transaction.abort()
+        } catch {
+          // The transaction may have finished before its event was delivered.
+        }
+        reject(signal.reason)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+      transaction.oncomplete = () => {
+        signal.removeEventListener('abort', cancel)
+        resolve(request.result)
+      }
+      transaction.onabort = () => {
+        signal.removeEventListener('abort', cancel)
+        reject(transaction.error ?? new DOMException('Could not read the saved page.', 'AbortError'))
+      }
+    })
+  } finally {
+    db.close()
+  }
+}
+
+/** Read a page synchronously from its loaded Y.Doc or from an isolated saved snapshot. */
+export async function readPageYDoc<T>(id: string, signal: AbortSignal, read: (doc: Y.Doc) => T): Promise<T> {
+  signal.throwIfAborted()
+  const cached = docs.get(id)
+  if (cached?.isSynced) return read(cached.doc)
+
+  const updates = await readStoredPageUpdates(id, signal)
+  signal.throwIfAborted()
+  const doc = new Y.Doc()
+  try {
+    doc.transact(() => {
+      for (const update of updates) Y.applyUpdate(doc, update)
+    })
+    return read(doc)
+  } finally {
+    doc.destroy()
+  }
 }
 
 /**
@@ -101,7 +182,7 @@ export async function deleteYDoc(id: string): Promise<void> {
     entry.doc.destroy()
   }
   await new Promise<void>((resolve, reject) => {
-    const request = indexedDB.deleteDatabase(`scripture:${id}`)
+    const request = indexedDB.deleteDatabase(pageDatabaseName(id))
     request.onsuccess = () => resolve()
     request.onerror = () => reject(request.error)
     request.onblocked = () => reject(new Error('This page is still open in another tab.'))

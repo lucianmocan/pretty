@@ -148,14 +148,14 @@ export default function DocumentsDashboardPage() {
     const pending = docs.map((doc) => ({ doc, revision: contentRevision(doc) }))
       .filter(({ doc, revision }) => index.get(doc.id)?.revision !== revision)
     if (pending.length === 0) return
-    let cancelled = false
+    const controller = new AbortController()
 
     const buildIndex = async () => {
       // Search titles immediately and read saved page content one document at a time.
       for (const { doc, revision } of pending) {
-        if (cancelled) return
-        const text = await extractDocumentText(doc.pageIds).catch(() => null)
-        if (cancelled) return
+        if (controller.signal.aborted) return
+        const text = await extractDocumentText(doc.pageIds, controller.signal).catch(() => null)
+        if (controller.signal.aborted) return
         setContentIndex((previous) => new Map(previous).set(doc.id, { revision, text }))
       }
     }
@@ -165,7 +165,7 @@ export default function DocumentsDashboardPage() {
     const handle = usesIdleCallback ? window.requestIdleCallback(run, { timeout: 250 }) : window.setTimeout(run, 0)
 
     return () => {
-      cancelled = true
+      controller.abort()
       if (usesIdleCallback) window.cancelIdleCallback(handle)
       else window.clearTimeout(handle)
     }

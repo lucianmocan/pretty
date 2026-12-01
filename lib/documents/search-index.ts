@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core'
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
-import { getYDoc, blockFragmentName } from '@/lib/yjs/doc-store'
+import { readPageYDoc, blockFragmentName } from '@/lib/yjs/doc-store'
 import { toPlainTree } from '@/lib/yjs/layout-store'
 import { collectByKind } from '@/lib/layout/tree-utils'
 
@@ -15,22 +15,20 @@ function extractPlainText(node: JSONContent): string {
 /**
  * Concatenated, lowercased plain text of every code/text block (plus code
  * block filenames) across every page of a document. Document content lives
- * in per-page Y.Docs, not the lightweight localStorage manifest, so this
- * loads each page from IndexedDB (already cached after the first open) to
- * build a searchable string for the dashboard's search box.
+ * in per-page Y.Docs. Read those pages in order to build the dashboard index.
  */
-export async function extractDocumentText(pageIds: readonly string[]): Promise<string> {
+export async function extractDocumentText(pageIds: readonly string[], signal: AbortSignal): Promise<string> {
   const parts: string[] = []
   for (const pageId of pageIds) {
-    const { doc, synced } = getYDoc(pageId)
-    await synced
-    const tree = toPlainTree(doc)
-    if (!tree) continue
-    for (const node of [...collectByKind(tree, 'code'), ...collectByKind(tree, 'text')]) {
-      if (node.kind === 'code' && node.filename) parts.push(node.filename)
-      const fragment = doc.getXmlFragment(blockFragmentName(node.id))
-      parts.push(extractPlainText(yXmlFragmentToProsemirrorJSON(fragment)))
-    }
+    await readPageYDoc(pageId, signal, (doc) => {
+      const tree = toPlainTree(doc)
+      if (!tree) return
+      for (const node of [...collectByKind(tree, 'code'), ...collectByKind(tree, 'text')]) {
+        if (node.kind === 'code' && node.filename) parts.push(node.filename)
+        const fragment = doc.getXmlFragment(blockFragmentName(node.id))
+        parts.push(extractPlainText(yXmlFragmentToProsemirrorJSON(fragment)))
+      }
+    })
   }
   return parts.join(' ').toLowerCase()
 }
