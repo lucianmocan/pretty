@@ -5,52 +5,60 @@
 </h1>
 
 <p align="center">
-  <strong>A local-first studio for turning code, text, and images into polished technical visuals.</strong>
+  <strong>A visual workspace for ideas that need more than a slide or screenshot.</strong>
 </p>
 
 <p align="center">
-  <a href="https://trypretty.dev"><strong>Open Pretty</strong></a>
+  <a href="https://trypretty.dev"><strong>Start a project</strong></a>
   ·
   <a href="https://github.com/lucianmocan/scripture/issues">Report a bug or request a feature</a>
   ·
   <a href="./LICENSE">GPL-3.0</a>
 </p>
 
-## Make the explanation part of the code
+## One canvas for the whole idea
 
-Pretty is a desktop design tool for code walkthroughs, before-and-after comparisons, tutorials, release notes, and any other place where a plain screenshot falls short.
+Pretty is a desktop workspace for making design boards, presentations, lessons, and visual explanations. Put writing, images, and code on the same editable canvas, arrange them to fit the story, and export the finished pages as PNG or PDF.
 
-Start from a template or an empty document, arrange blocks on a free-form canvas, add context with text and images, then export the finished pages. The editor stays compact and out of the way while you work.
+Pretty is made for designers, people preparing presentations, educators, and engineers. Code has its own tools when you need them, alongside the same text, image, layout, and page controls used throughout the workspace.
 
-## What you can do
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <img src="public/showcase/museum-cover.webp" alt="Museum after hours presentation cover, with Earth above the Moon" width="100%">
+      <strong>Presentations</strong><br>
+      <sub>A three-slide pitch for an evening at a space museum.<br>Earthrise photo: NASA / Bill Anders.</sub>
+    </td>
+    <td width="33%" align="center">
+      <img src="public/showcase/rindwave-citrus-lineup-v11.webp" alt="Three Rindwave soda cans in a color and packaging board" width="100%">
+      <strong>Design boards</strong><br>
+      <sub>Packaging and campaign directions for a fictional soda.</sub>
+    </td>
+    <td width="33%" align="center">
+      <img src="public/showcase/array-probes-result.webp" alt="A visual comparison of linear and binary search probe counts" width="100%">
+      <strong>Visual explanations</strong><br>
+      <sub>A small, reproducible study comparing two search methods.</sub>
+    </td>
+  </tr>
+</table>
 
-- **Build with real blocks.** Mix syntax-highlighted code, rich text, images, and nested frames instead of flattening everything into a screenshot.
-- **Lay things out your way.** Use flex layouts for structured compositions or switch to free-form positioning without losing the visual arrangement you already made.
-- **Present code clearly.** Choose from Shiki's language and theme library, tune typography and spacing, add line numbers or window chrome, and set a background per code block.
-- **Explain the important lines.** Add line highlights, diffs, trims, and draggable callouts directly on the composition.
-- **Work across pages.** Create, reorder, and remove pages from the Layers panel. Templates give common layouts a useful head start.
-- **Stay precise on the canvas.** Drag, resize, zoom, pan, marquee-select, nudge, align, distribute, and use smart guides for edges, centers, and equal gaps.
-- **Find and edit faster.** Search and replace document text from the Layers panel, even when a match crosses formatting boundaries.
-- **Export the result.** Render the current page as PNG or the full document as a multi-page PDF, with content-sized, A4, Letter, and custom PDF page sizes.
-- **Pick up where you stopped.** Documents autosave locally, and the dashboard shows real previews for pinned work.
+The examples on [Pretty's home page](https://trypretty.dev) open as editable copies. Use one to see how a project is put together, or start with a blank page.
 
-## A quick tour
+## How a project comes together
 
-1. Open [Pretty](https://trypretty.dev) and create a blank document or choose a template.
-2. Add code, text, images, or frames from the canvas controls.
-3. Use **Layers** to organize pages and blocks, and **Properties** to shape the selected item.
-4. Arrange the composition in flex or free-form mode.
-5. Export it from the inspector when it is ready to share.
+1. **Start with a page or a few pages.** Choose a blank canvas or a starter layout, then add pages as the idea grows.
+2. **Bring the pieces together.** Add and edit text, images, code, and frames. Move and resize them directly on the canvas, or use a flexible layout when you want items to line up.
+3. **Make the important parts clear.** For code, choose a language and theme, show line numbers, highlight or compare lines, and add callouts. For any project, use page history to preview an earlier version and restore it without losing the later history.
+4. **Share a file.** Export a PNG or the full document as a multi-page PDF.
 
-Pretty is currently designed for desktop workspaces only.
+## A few things to know
 
-### Your work stays in your browser
+- **Pretty is designed for desktop browsers.** The editor is not optimized for phone-sized screens.
+- **Your work saves in this browser.** Documents and their pages are stored locally; there is no account, cloud sync, or live collaboration.
+- **Keep an export if you need a portable copy.** Clearing browser site data removes locally saved projects. Work on `localhost` is separate from work on `trypretty.dev`.
+- **The canvas is editable.** Text, images, code, and layouts remain separate pieces you can change later instead of becoming one flattened screenshot.
 
-Documents are stored in IndexedDB and saved automatically in the browser where you created them. There is no account, cloud sync, or live collaboration yet.
-
-That also means browser storage matters: clearing site data removes the documents stored for that origin. Work created on `localhost` is separate from work created on the hosted site.
-
-## Canvas shortcuts
+## Useful shortcuts
 
 Shortcuts use <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> on Windows and Linux.
 
@@ -59,82 +67,55 @@ Shortcuts use <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> on Windows and Linux.
 | Undo / redo | <kbd>⌘ Z</kbd> / <kbd>⌘ ⇧ Z</kbd> |
 | Duplicate selection | <kbd>⌘ D</kbd> |
 | Delete selection | <kbd>Delete</kbd> or <kbd>Backspace</kbd> |
-| Nudge | Arrow keys |
+| Nudge selection | Arrow keys |
 | Nudge by 10 px | <kbd>Shift</kbd> + arrow key |
-| Select sibling layers | <kbd>⌘ A</kbd> |
-| Enter or leave editing | <kbd>Enter</kbd> / <kbd>Escape</kbd> |
-| Pan | Hold <kbd>Space</kbd> and drag, or drag with the middle mouse button |
+| Select all sibling layers | <kbd>⌘ A</kbd> |
+| Enter or leave text editing | <kbd>Enter</kbd> / <kbd>Escape</kbd> |
+| Pan the canvas | Hold <kbd>Space</kbd> and drag, or drag with the middle mouse button |
 | Zoom in / out / reset | <kbd>⌘ +</kbd> / <kbd>⌘ -</kbd> / <kbd>⌘ 0</kbd> |
 
 ## For developers
 
-Pretty is a Next.js App Router application written in TypeScript. Its editor combines:
+Pretty is an open-source TypeScript app built with Next.js. The editor uses React, Tiptap and ProseMirror for text, and Yjs with IndexedDB for local document storage. Shiki powers code highlighting. PNG and PDF exports run in the browser; PDF page import uses MuPDF.js.
 
-- React 19 and Next.js 16
-- Tiptap and ProseMirror for editable text and code content
-- Yjs with IndexedDB persistence for local-first documents
-- Shiki for syntax highlighting
-- Tailwind CSS and Radix-based UI components
-- Browser-native SVG/canvas capture plus pdf-lib for hosted-safe exports
-- MuPDF.js for client-side PDF page import
-- IMG.LY background-removal-js for on-device image background removal
+### Run locally
 
-### Run it locally
-
-You will need Node.js 20.9 or newer.
+Use Node.js 22.15 or newer. From the repository root:
 
 ```bash
 git clone https://github.com/lucianmocan/scripture.git
 cd scripture
-npm install
+npm ci
 npm run dev
 ```
 
-Then open [http://localhost:3000](http://localhost:3000).
-
-For Docker development, run `docker compose up --build`. The development server binds to localhost on the host.
-
-Build and run the production image with:
+Open [http://localhost:3000](http://localhost:3000). For Docker development, run:
 
 ```bash
-docker build -t scripture .
-docker run --rm -p 127.0.0.1:3000:3000 scripture
+docker compose up --build
 ```
 
-### Useful commands
+### Checks and builds
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start the local development server |
-| `npm test` | Run the unit test suite |
-| `npm run test:e2e` | Run Playwright interaction tests |
+| `npm test` | Run the unit tests |
+| `npm run test:e2e` | Run the Playwright browser tests |
 | `npm run lint` | Check the code with ESLint |
 | `npm run build` | Create a production build |
-| `npm start` | Run the production build |
+| `npm start` | Serve the production build |
 
-If Playwright does not have a browser installed yet, run `npx playwright install chromium` before the browser suite.
+If Playwright has no browser installed, run `npx playwright install chromium` before the browser tests.
 
-## Contributing
+### Contributing
 
-Bug reports, focused fixes, and thoughtful feature proposals are welcome.
+Bug reports, focused fixes, and feature proposals are welcome. For a larger change, open an [issue](https://github.com/lucianmocan/scripture/issues) first. When changing behavior, include a regression test and run the relevant checks. Keep the local-first storage model in mind: documents belong to the browser where they were created.
 
-1. [Open an issue](https://github.com/lucianmocan/scripture/issues) for a bug or larger idea so the problem is clear before implementation begins.
-2. Fork the repository and create a short-lived branch.
-3. Keep the change focused and add coverage for behavior that could regress.
-4. Run the relevant tests, lint, and production build.
-5. Open a pull request that explains the user-facing change and any tradeoffs.
+### License and third-party notices
 
-When working in the editor, please preserve the local-first data model and the compact desktop visual language. New dependencies should earn their place.
+Pretty's source code is licensed under the [GNU General Public License, version 3](./LICENSE).
 
-## License
-
-Pretty's own source code is free software licensed under the [GNU General Public License, version 3](./LICENSE). You may use, study, modify, and redistribute it under the terms of that license.
-
-PDF page import uses the unmodified MuPDF.js package under the [GNU Affero General Public License, version 3 or later](./LICENSES/AGPL-3.0.txt). MuPDF remains under its own license; see [Third-party notices](./THIRD_PARTY_NOTICES.md) for attribution, upstream source, and corresponding-source information.
-
-Client-side background removal uses the unmodified IMG.LY `@imgly/background-removal` package under the GNU Affero General Public License, version 3. It remains under its own license and is also documented in the [third-party notices](./THIRD_PARTY_NOTICES.md).
-
-MuPDF only reads selected source PDFs and converts their pages to SVG images. Pretty's exported PDFs are created separately by `pdf-lib`, so MuPDF is not listed as their producer.
+PDF page import uses the unmodified MuPDF.js package under the [GNU Affero General Public License, version 3 or later](./LICENSES/AGPL-3.0.txt). It reads selected source PDFs and converts their pages to SVG; Pretty creates exported PDFs separately with `pdf-lib`. Client-side background removal uses the unmodified IMG.LY `@imgly/background-removal` package under the GNU Affero General Public License, version 3. See [Third-party notices](./THIRD_PARTY_NOTICES.md) for attribution, upstream source, and corresponding-source information.
 
 <p align="center">
   The Pretty wordmark is set in <a href="https://fonts.google.com/specimen/Luckiest+Guy">Luckiest Guy</a>.
