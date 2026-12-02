@@ -126,7 +126,7 @@ function InteractiveBlockEditor({
 }: BlockEditorProps) {
   const entry = getYDoc(docId)
   const [syncedDocId, setSyncedDocId] = useState<string | null>(() => entry.isSynced ? docId : null)
-  const synced = syncedDocId === docId
+  const synced = entry.isSynced || syncedDocId === docId
   const [customThemeRevision, setCustomThemeRevision] = useState(0)
   const { elementRef: syntaxElementRef, priority: syntaxWorkPriority } =
     useSyntaxPriority(pageActive && kind === 'code' && synced)
@@ -184,10 +184,7 @@ function InteractiveBlockEditor({
   }, [kind])
 
   useEffect(() => {
-    if (entry.isSynced) {
-      setSyncedDocId(docId)
-      return
-    }
+    if (entry.isSynced) return
     let cancelled = false
     entry.synced.then(() => {
       if (!cancelled) setSyncedDocId(docId)

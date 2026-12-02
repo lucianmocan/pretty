@@ -81,14 +81,13 @@ export function FontPicker({
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [highlightedIndex, setHighlightedIndex] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
   const [catalog, setCatalog] = useState<GoogleFontFamily[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [previewFont, setPreviewFont] = useState<TextFontSelection>(value)
   const [recents, setRecents] = useState<TextFontSelection[]>([])
-  const [systemCatalog, setSystemCatalog] = useState<SystemFontFamily[]>([])
+  const [systemCatalog, setSystemCatalog] = useState<SystemFontFamily[]>(() => getCachedSystemFontCatalog())
   const [systemLoading, setSystemLoading] = useState(false)
   const [systemError, setSystemError] = useState<string | null>(null)
   const [systemSuccess, setSystemSuccess] = useState<string | null>(null)
@@ -102,12 +101,6 @@ export function FontPicker({
 
   useEffect(() => {
     let cancelled = false
-    const cachedSystemFonts = getCachedSystemFontCatalog()
-    if (cachedSystemFonts.length > 0) {
-      setSystemCatalog(cachedSystemFonts)
-      return
-    }
-
     void systemFontPermissionGranted().then(async (granted) => {
       if (!granted || cancelled) return
       try {
@@ -140,6 +133,11 @@ export function FontPicker({
   }
 
   const normalizedQuery = query.trim().toLocaleLowerCase()
+  const [highlightState, setHighlightState] = useState({ query: normalizedQuery, open, index: 0 })
+  if (highlightState.query !== normalizedQuery || highlightState.open !== open) {
+    setHighlightState({ query: normalizedQuery, open, index: 0 })
+  }
+  const highlightedIndex = highlightState.index
   const filteredGoogleFonts = useMemo(() => {
     const matches = normalizedQuery
       ? catalog.filter((font) => font.family.toLocaleLowerCase().includes(normalizedQuery))
@@ -239,26 +237,25 @@ export function FontPicker({
   }, [navigableFonts])
 
   useEffect(() => {
-    setHighlightedIndex(0)
-  }, [normalizedQuery, open])
-
-  useEffect(() => {
     if (navigableFonts.length === 0) return
-    const font = navigableFonts[Math.min(highlightedIndex, navigableFonts.length - 1)]
-    if (font) setPreviewFont({ family: font.family, source: font.source })
     listRef.current
       ?.querySelector(`[data-nav-index="${highlightedIndex}"]`)
       ?.scrollIntoView({ block: 'nearest' })
   }, [highlightedIndex, navigableFonts])
 
+  const highlightedFont = navigableFonts[Math.min(highlightedIndex, navigableFonts.length - 1)]
+  const displayedPreviewFont = open && highlightedFont
+    ? { family: highlightedFont.family, source: highlightedFont.source }
+    : previewFont
+
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (navigableFonts.length === 0) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setHighlightedIndex((current) => Math.min(current + 1, navigableFonts.length - 1))
+      setHighlightState((current) => ({ ...current, index: Math.min(current.index + 1, navigableFonts.length - 1) }))
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setHighlightedIndex((current) => Math.max(current - 1, 0))
+      setHighlightState((current) => ({ ...current, index: Math.max(current.index - 1, 0) }))
     } else if (event.key === 'Enter') {
       event.preventDefault()
       const font = navigableFonts[highlightedIndex]
@@ -288,7 +285,7 @@ export function FontPicker({
         data-font-family={family}
         onPointerEnter={() => {
           setPreviewFont({ family, source })
-          if (navIndex !== undefined) setHighlightedIndex(navIndex)
+          if (navIndex !== undefined) setHighlightState((current) => ({ ...current, index: navIndex }))
         }}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => select({ family, source })}
@@ -332,7 +329,7 @@ export function FontPicker({
         </button>
       </PopoverTrigger>
       <PopoverContent className="scripture-font-picker" align="start" sideOffset={8}>
-        <GoogleFontLoader families={previewFont.source === 'google' ? [previewFont.family] : []} />
+        <GoogleFontLoader families={displayedPreviewFont.source === 'google' ? [displayedPreviewFont.family] : []} />
         <div className="scripture-font-picker-search">
           <Search aria-hidden="true" />
           <Input
@@ -351,7 +348,7 @@ export function FontPicker({
         <div
           className="scripture-font-picker-preview"
           style={{
-            fontFamily: textFontFamilyCss(previewFont.family, previewFont.source),
+            fontFamily: textFontFamilyCss(displayedPreviewFont.family, displayedPreviewFont.source),
           }}
         >
           The quick brown fox jumps over the lazy dog.

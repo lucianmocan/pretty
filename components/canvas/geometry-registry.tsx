@@ -63,7 +63,7 @@ export function GeometryRegistryProvider({ children }: { children: ReactNode }) 
   const observedElementsRef = useRef(new Map<Element, number>())
   const measurementFrameRef = useRef<number | null>(null)
   const versionFrameRef = useRef<number | null>(null)
-  const [version, setVersion] = useState(0)
+  const [snapshot, setSnapshot] = useState<GeometryMap>(() => new Map())
 
   // Publish measured geometry on the next frame rather than synchronously
   // inside ResizeObserver/scroll measurement callbacks. This keeps a render
@@ -72,7 +72,7 @@ export function GeometryRegistryProvider({ children }: { children: ReactNode }) 
     if (versionFrameRef.current != null) return
     versionFrameRef.current = requestAnimationFrame(() => {
       versionFrameRef.current = null
-      setVersion((value) => value + 1)
+      setSnapshot(new Map(geometryRef.current))
     })
   }, [])
 
@@ -202,13 +202,6 @@ export function GeometryRegistryProvider({ children }: { children: ReactNode }) 
   )
 
   const actions = useMemo(() => ({ observe, measureAll, measureFrameOffset }), [observe, measureAll, measureFrameOffset])
-  const snapshot = useMemo(
-    () => new Map(geometryRef.current),
-    // version intentionally snapshots the ref-backed map for consumers.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [version]
-  )
-
   return (
     <GeometryRegistryActionsContext.Provider value={actions}>
       <GeometryRegistrySnapshotContext.Provider value={snapshot}>

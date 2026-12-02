@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useEffect, useRef, useState, type ReactElement } from 'react'
+import { memo, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import type { Transaction } from 'yjs'
 import { ContextMenu as ContextMenuPrimitive, DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import {
@@ -56,6 +56,7 @@ const MIN_LAYERS_HEIGHT = 140
 const MIN_PANEL_WIDTH = 200
 const MAX_PANEL_WIDTH = 360
 const RESIZE_KEY_STEP = 8
+const PANEL_PREFERENCE_CHANGE = 'scripture:panel-preference-change'
 
 type PageDropPosition = {
   pageId: string
@@ -76,7 +77,29 @@ function writePreference(key: string, value: string) {
   } catch {
     // UI preferences are disposable and must never break editor controls.
   }
+  window.dispatchEvent(new Event(PANEL_PREFERENCE_CHANGE))
 }
+
+function subscribeToPreferences(callback: () => void) {
+  window.addEventListener('storage', callback)
+  window.addEventListener(PANEL_PREFERENCE_CHANGE, callback)
+  return () => {
+    window.removeEventListener('storage', callback)
+    window.removeEventListener(PANEL_PREFERENCE_CHANGE, callback)
+  }
+}
+
+function getPreferencesSnapshot() {
+  return JSON.stringify([
+    readPreference(PANEL_COLLAPSED_KEY),
+    readPreference(PANEL_WIDTH_KEY),
+    readPreference(TREE_EXPANSION_KEY),
+    readPreference(PAGES_VIEW_MODE_KEY),
+    readPreference(PAGES_HEIGHT_KEY),
+  ])
+}
+
+const SERVER_PREFERENCES_SNAPSHOT = JSON.stringify([null, null, null, null, null])
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -449,17 +472,37 @@ export function LayersPanel({
   onSetEditing: (id: string | null) => void
   onReorderNode: (draggedId: string, targetId: string) => void
 }) {
-  const [collapsed, setCollapsed] = useState(false)
-  const [panelWidth, setPanelWidth] = useState(240)
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['root']))
+  const preferenceSnapshot = useSyncExternalStore(
+    subscribeToPreferences,
+    getPreferencesSnapshot,
+    () => SERVER_PREFERENCES_SNAPSHOT
+  )
+  const [collapsedValue, widthValue, expandedValue, viewModeValue, heightValue] =
+    JSON.parse(preferenceSnapshot) as [string | null, string | null, string | null, string | null, string | null]
+  const collapsed = collapsedValue === 'true'
+  const storedWidth = Number(widthValue)
+  const panelWidth = clamp(widthValue != null && Number.isFinite(storedWidth) ? storedWidth : 240, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
+  let expanded = new Set<string>(['root'])
+  try {
+    const savedExpanded = JSON.parse(expandedValue || '[]')
+    if (Array.isArray(savedExpanded)) expanded = new Set(['root', ...savedExpanded])
+  } catch {
+    // Ignore malformed local UI preferences.
+  }
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [renamingPageId, setRenamingPageId] = useState<string | null>(null)
   const [pageNameDraft, setPageNameDraft] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
-  const [pagesViewMode, setPagesViewMode] = useState<'list' | 'grid'>('list')
-  const [pagesHeight, setPagesHeight] = useState(DEFAULT_PAGES_HEIGHT)
+  const pagesViewMode = viewModeValue === 'grid' ? 'grid' : 'list'
+  const storedHeight = Number(heightValue)
+  const [panelWidthDraft, setPanelWidthDraft] = useState<number | null>(null)
+  const [pagesHeightDraft, setPagesHeightDraft] = useState<number | null>(null)
+  const pagesHeight = pagesHeightDraft ?? (Number.isFinite(storedHeight) && storedHeight >= MIN_PAGES_HEIGHT
+    ? storedHeight
+    : DEFAULT_PAGES_HEIGHT)
+  const visiblePanelWidth = panelWidthDraft ?? panelWidth
   const [pagesMaxHeight, setPagesMaxHeight] = useState(DEFAULT_PAGES_HEIGHT)
   const [pageDropPosition, setPageDropPosition] = useState<PageDropPosition | null>(null)
   // Page order is visual. Existing cards stay in their original DOM slots so
@@ -469,25 +512,6 @@ export function LayersPanel({
   const panelRef = useRef<HTMLElement>(null)
   const pageDragRef = useRef<{ pageId: string; startingOrder: readonly string[] } | null>(null)
   const activeResizeCleanupRef = useRef<(() => void) | null>(null)
-
-  useEffect(() => {
-    setCollapsed(readPreference(PANEL_COLLAPSED_KEY) === 'true')
-    const storedWidthValue = readPreference(PANEL_WIDTH_KEY)
-    const storedWidth = Number(storedWidthValue)
-    if (storedWidthValue != null && Number.isFinite(storedWidth)) {
-      setPanelWidth(clamp(storedWidth, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH))
-    }
-    const storedViewMode = readPreference(PAGES_VIEW_MODE_KEY)
-    if (storedViewMode === 'grid' || storedViewMode === 'list') setPagesViewMode(storedViewMode)
-    const storedHeight = Number(readPreference(PAGES_HEIGHT_KEY))
-    if (Number.isFinite(storedHeight) && storedHeight >= MIN_PAGES_HEIGHT) setPagesHeight(storedHeight)
-    try {
-      const stored = JSON.parse(readPreference(TREE_EXPANSION_KEY) || '[]')
-      if (Array.isArray(stored)) setExpanded(new Set(['root', ...stored]))
-    } catch {
-      // Ignore malformed local UI preferences.
-    }
-  }, [])
 
   useEffect(() => {
     return () => activeResizeCleanupRef.current?.()
@@ -500,7 +524,8 @@ export function LayersPanel({
     const updateBounds = () => {
       const maximum = maximumPagesHeight(panel)
       setPagesMaxHeight(maximum)
-      setPagesHeight((current) => clamp(current, MIN_PAGES_HEIGHT, maximum))
+      const boundedHeight = clamp(pagesHeight, MIN_PAGES_HEIGHT, maximum)
+      if (boundedHeight !== pagesHeight) setPagesHeightDraft(boundedHeight)
     }
     updateBounds()
     const observer = new ResizeObserver(updateBounds)
@@ -510,47 +535,37 @@ export function LayersPanel({
       observer.disconnect()
       window.removeEventListener('resize', updateBounds)
     }
-  }, [collapsed])
+  }, [collapsed, pagesHeight])
 
   function togglePagesViewMode() {
-    setPagesViewMode((mode) => {
-      const next = mode === 'grid' ? 'list' : 'grid'
-      writePreference(PAGES_VIEW_MODE_KEY, next)
-      return next
-    })
+    writePreference(PAGES_VIEW_MODE_KEY, pagesViewMode === 'grid' ? 'list' : 'grid')
   }
 
   function togglePanel() {
-    setCollapsed((value) => {
-      writePreference(PANEL_COLLAPSED_KEY, String(!value))
-      return !value
-    })
+    writePreference(PANEL_COLLAPSED_KEY, String(!collapsed))
   }
 
   function toggleExpanded(id: string) {
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      next.add('root')
-      writePreference(TREE_EXPANSION_KEY, JSON.stringify(Array.from(next)))
-      return next
-    })
+    const next = new Set(expanded)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    next.add('root')
+    writePreference(TREE_EXPANSION_KEY, JSON.stringify(Array.from(next)))
   }
 
   function beginResize(event: React.PointerEvent) {
     event.preventDefault()
     activeResizeCleanupRef.current?.()
     const startX = event.clientX
-    const startWidth = panelWidth
+    const startWidth = visiblePanelWidth
     const uiScale = rootUiScale()
     const onMove = (moveEvent: PointerEvent) => {
       const next = clamp(startWidth + (moveEvent.clientX - startX) / uiScale, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
-      setPanelWidth(next)
+      setPanelWidthDraft(next)
     }
     const onUp = (upEvent: PointerEvent) => {
       const next = clamp(startWidth + (upEvent.clientX - startX) / uiScale, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
-      setPanelWidth(next)
+      setPanelWidthDraft(null)
       writePreference(PANEL_WIDTH_KEY, String(next))
       cleanup()
     }
@@ -576,11 +591,11 @@ export function LayersPanel({
     const uiScale = rootUiScale()
     const onMove = (moveEvent: PointerEvent) => {
       const next = clamp(startHeight + (moveEvent.clientY - startY) / uiScale, MIN_PAGES_HEIGHT, maxHeight)
-      setPagesHeight(next)
+      setPagesHeightDraft(next)
     }
     const onUp = (upEvent: PointerEvent) => {
       const next = clamp(startHeight + (upEvent.clientY - startY) / uiScale, MIN_PAGES_HEIGHT, maxHeight)
-      setPagesHeight(next)
+      setPagesHeightDraft(null)
       writePreference(PAGES_HEIGHT_KEY, String(next))
       cleanup()
     }
@@ -598,7 +613,7 @@ export function LayersPanel({
 
   function resizePanelFromKeyboard(event: React.KeyboardEvent) {
     const amount = event.shiftKey ? RESIZE_KEY_STEP * 3 : RESIZE_KEY_STEP
-    let next = panelWidth
+    let next = visiblePanelWidth
     if (event.key === 'ArrowLeft') next -= amount
     else if (event.key === 'ArrowRight') next += amount
     else if (event.key === 'Home') next = MIN_PANEL_WIDTH
@@ -606,7 +621,7 @@ export function LayersPanel({
     else return
     event.preventDefault()
     next = clamp(next, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
-    setPanelWidth(next)
+    setPanelWidthDraft(null)
     writePreference(PANEL_WIDTH_KEY, String(next))
   }
 
@@ -620,7 +635,7 @@ export function LayersPanel({
     else return
     event.preventDefault()
     next = clamp(next, MIN_PAGES_HEIGHT, pagesMaxHeight)
-    setPagesHeight(next)
+    setPagesHeightDraft(null)
     writePreference(PAGES_HEIGHT_KEY, String(next))
   }
 
@@ -719,63 +734,61 @@ export function LayersPanel({
     return next
   }
 
-  function pageListDropHandlers() {
-    const positionFromPointer = (event: React.DragEvent<HTMLOListElement>): PageDropPosition | null => {
-      // DOM mount order intentionally stays stable; sort by screen position
-      // so gap detection follows the current CSS order the user sees.
-      const items = (Array.from(event.currentTarget.children) as HTMLElement[]).sort(
-        (left, right) => left.getBoundingClientRect().top - right.getBoundingClientRect().top
-      )
-      for (const item of items) {
-        const pageId = item.dataset.pageId
-        if (!pageId) continue
-        const bounds = item.getBoundingClientRect()
-        if (event.clientY < bounds.top + bounds.height / 2) return { pageId, edge: 'before' }
-      }
-      const lastPageId = items.at(-1)?.dataset.pageId
-      return lastPageId ? { pageId: lastPageId, edge: 'after' } : null
+  function positionFromPointer(event: React.DragEvent<HTMLOListElement>): PageDropPosition | null {
+    // DOM mount order intentionally stays stable; sort by screen position
+    // so gap detection follows the current CSS order the user sees.
+    const items = (Array.from(event.currentTarget.children) as HTMLElement[]).sort(
+      (left, right) => left.getBoundingClientRect().top - right.getBoundingClientRect().top
+    )
+    for (const item of items) {
+      const pageId = item.dataset.pageId
+      if (!pageId) continue
+      const bounds = item.getBoundingClientRect()
+      if (event.clientY < bounds.top + bounds.height / 2) return { pageId, edge: 'before' }
     }
+    const lastPageId = items.at(-1)?.dataset.pageId
+    return lastPageId ? { pageId: lastPageId, edge: 'after' } : null
+  }
 
-    return {
-      onDragOver: (event: React.DragEvent<HTMLOListElement>) => {
-        if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return
-        event.preventDefault()
-        const drag = pageDragRef.current
-        if (!drag || !samePageOrder(drag.startingOrder, pageIds)) {
-          setPageDropPosition(null)
-          return
-        }
-        const position = positionFromPointer(event)
-        const next = position ? pageOrderForDrop(drag.startingOrder, drag.pageId, position) : null
-        if (!position || !next || samePageOrder(next, drag.startingOrder)) {
-          setPageDropPosition(null)
-          return
-        }
-        setPageDropPosition((current) =>
-          current?.pageId === position.pageId && current.edge === position.edge ? current : position
-        )
-      },
-      onDragLeave: (event: React.DragEvent<HTMLOListElement>) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
-        setPageDropPosition(null)
-      },
-      onDrop: (event: React.DragEvent<HTMLOListElement>) => {
-        if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return
-        event.preventDefault()
-        const draggedId = event.dataTransfer.getData(PAGE_DRAG_TYPE)
-        const drag = pageDragRef.current
-        const position = positionFromPointer(event)
-        pageDragRef.current = null
-        setPageDropPosition(null)
-        if (!drag || drag.pageId !== draggedId || !position) return
-        // The target is a gap, not a page replacement. Remove the dragged
-        // page first, then insert directly before/after the hovered page in
-        // the remaining order.
-        const next = pageOrderForDrop(drag.startingOrder, draggedId, position)
-        if (next && !samePageOrder(next, drag.startingOrder)) {
-          onReorderPages(next, drag.startingOrder)
-        }
-      },
+  function handlePageListDragOver(event: React.DragEvent<HTMLOListElement>) {
+    if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return
+    event.preventDefault()
+    const drag = pageDragRef.current
+    if (!drag || !samePageOrder(drag.startingOrder, pageIds)) {
+      setPageDropPosition(null)
+      return
+    }
+    const position = positionFromPointer(event)
+    const next = position ? pageOrderForDrop(drag.startingOrder, drag.pageId, position) : null
+    if (!position || !next || samePageOrder(next, drag.startingOrder)) {
+      setPageDropPosition(null)
+      return
+    }
+    setPageDropPosition((current) =>
+      current?.pageId === position.pageId && current.edge === position.edge ? current : position
+    )
+  }
+
+  function handlePageListDragLeave(event: React.DragEvent<HTMLOListElement>) {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setPageDropPosition(null)
+  }
+
+  function handlePageListDrop(event: React.DragEvent<HTMLOListElement>) {
+    if (!event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return
+    event.preventDefault()
+    const draggedId = event.dataTransfer.getData(PAGE_DRAG_TYPE)
+    const drag = pageDragRef.current
+    const position = positionFromPointer(event)
+    pageDragRef.current = null
+    setPageDropPosition(null)
+    if (!drag || drag.pageId !== draggedId || !position) return
+    // The target is a gap, not a page replacement. Remove the dragged
+    // page first, then insert directly before/after the hovered page in
+    // the remaining order.
+    const next = pageOrderForDrop(drag.startingOrder, draggedId, position)
+    if (next && !samePageOrder(next, drag.startingOrder)) {
+      onReorderPages(next, drag.startingOrder)
     }
   }
 
@@ -813,7 +826,7 @@ export function LayersPanel({
       ref={panelRef}
       className="scripture-layers-panel"
       aria-label="Pages and layers"
-      style={{ width: `${panelWidth / 16}rem`, minWidth: `${panelWidth / 16}rem` }}
+      style={{ width: `${visiblePanelWidth / 16}rem`, minWidth: `${visiblePanelWidth / 16}rem` }}
     >
       <div className="scripture-panel-heading">
         <span>Pages & Layers</span>
@@ -846,7 +859,7 @@ export function LayersPanel({
         </div>
         <div className="scripture-pages-scroll">
         {pagesViewMode === 'grid' ? (
-          <ol className="scripture-pages-grid" {...pageListDropHandlers()}>
+          <ol className="scripture-pages-grid" onDragOver={handlePageListDragOver} onDragLeave={handlePageListDragLeave} onDrop={handlePageListDrop}>
             {pageMountOrder.map((pageId) => {
               const index = pageIds.indexOf(pageId)
               const displayedPageNumber = resolvePageNumber(pageIds, pageId, pageNumberSettings)
@@ -922,7 +935,7 @@ export function LayersPanel({
             })}
           </ol>
         ) : (
-          <ol className="scripture-pages-list" {...pageListDropHandlers()}>
+          <ol className="scripture-pages-list" onDragOver={handlePageListDragOver} onDragLeave={handlePageListDragLeave} onDrop={handlePageListDrop}>
             {pageMountOrder.map((pageId) => {
               const index = pageIds.indexOf(pageId)
               return (
@@ -1067,7 +1080,7 @@ export function LayersPanel({
         aria-label="Resize Pages and Layers panel"
         aria-valuemin={MIN_PANEL_WIDTH}
         aria-valuemax={MAX_PANEL_WIDTH}
-        aria-valuenow={Math.round(panelWidth)}
+        aria-valuenow={Math.round(visiblePanelWidth)}
       />
     </aside>
   )

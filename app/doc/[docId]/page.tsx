@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
 } from 'react'
@@ -235,6 +236,34 @@ function CanvasPreviewHandoff({
   )
 }
 
+const NEW_PROJECT_QUERY_CHANGE = 'scripture:new-project-query-change'
+
+function subscribeToNewProjectQuery(callback: () => void) {
+  window.addEventListener('popstate', callback)
+  window.addEventListener(NEW_PROJECT_QUERY_CHANGE, callback)
+  return () => {
+    window.removeEventListener('popstate', callback)
+    window.removeEventListener(NEW_PROJECT_QUERY_CHANGE, callback)
+  }
+}
+
+function getNewProjectQuerySnapshot() {
+  return new URLSearchParams(window.location.search).get('new') === '1'
+}
+
+function subscribeToDocumentManifest(callback: () => void) {
+  window.addEventListener('storage', callback)
+  return () => window.removeEventListener('storage', callback)
+}
+
+function getDocumentManifestSnapshot() {
+  try {
+    return JSON.stringify(localStorage.getItem(DOCUMENT_MANIFEST_KEY))
+  } catch {
+    return 'unavailable'
+  }
+}
+
 export default function DocumentEditorPage() {
   const { docId } = useParams<{ docId: string }>()
   const router = useRouter()
@@ -275,8 +304,9 @@ export default function DocumentEditorPage() {
   } | null>(null)
   const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saved')
   const [docName, setDocName] = useState<string | null>(null)
-  const renameRequest = useRef(0)
+  const [initializedDocumentId, setInitializedDocumentId] = useState<string | null>(null)
   const [notFound, setNotFound] = useState(false)
+  const renameRequest = useRef(0)
   const [gutterClickMode, setGutterClickMode] = useState<GutterClickMode>('highlight')
   const [imageEffectPreview, setImageEffectPreview] = useState<ImageEffectPreview | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -292,7 +322,18 @@ export default function DocumentEditorPage() {
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
   const restoreVersionFocusRef = useRef<(() => void) | null>(null)
-  const [showStarterPicker, setShowStarterPicker] = useState(false)
+  const [starterPickerOpen, setStarterPickerOpen] = useState(false)
+  const documentManifestSnapshot = useSyncExternalStore(
+    subscribeToDocumentManifest,
+    getDocumentManifestSnapshot,
+    () => null
+  )
+  const queryRequestsStarterPicker = useSyncExternalStore(
+    subscribeToNewProjectQuery,
+    getNewProjectQuerySnapshot,
+    () => false
+  )
+  const showStarterPicker = starterPickerOpen || queryRequestsStarterPicker
   const [applyingTemplate, setApplyingTemplate] = useState(false)
   const [starterError, setStarterError] = useState<string | null>(null)
   // Which Customize tab to land on -- the Inspector's theme-picker "+" and
@@ -335,35 +376,39 @@ export default function DocumentEditorPage() {
   )
   const pendingRestoreViewRef = useRef<{ scrollLeft: number; scrollTop: number; offset: { x: number; y: number } } | null>(null)
 
+  if (documentManifestSnapshot !== null && initializedDocumentId !== docId) {
+    setInitializedDocumentId(docId)
+    try {
+      const meta = getDocumentMeta(docId)
+      setNotFound(!meta)
+      if (meta) {
+        const ids = getPageIds(docId)
+        setDocName(meta.name)
+        setPageIds(ids)
+        setPageNames(getPageNames(docId))
+        setPageNumberSettings(getPageNumberSettings(docId))
+        setActivePageId(ids[0])
+        setCachedPageIds(ids[0] ? [ids[0]] : [])
+        setSelectedIds(ids[0] ? [ROOT_ID] : [])
+      }
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : 'Could not open the document.')
+    }
+  }
+
   useEffect(() => {
     zoomRef.current = zoom
   }, [zoom])
 
   useEffect(() => {
-    try {
-      const meta = getDocumentMeta(docId)
-      if (!meta) {
-        setNotFound(true)
-        return
-      }
-      setDocName(meta.name)
-      const ids = getPageIds(docId)
-      setPageIds(ids)
-      setPageNames(getPageNames(docId))
-      setPageNumberSettings(getPageNumberSettings(docId))
-      setActivePageId(ids[0])
-      setCachedPageIds(ids[0] ? [ids[0]] : [])
-      setSelectedIds(ids[0] ? [ROOT_ID] : [])
-      retryPendingPageDeletions()
-    } catch (error) {
-      setOperationError(error instanceof Error ? error.message : 'Could not open the document.')
-    }
-  }, [docId])
+    if (typeof window !== 'undefined' && !getDocumentMeta(docId)) router.replace('/dashboard')
+    void retryPendingPageDeletions()
+  }, [docId, router])
 
   const refreshPagesFromStorage = useEffectEvent(() => {
     try {
       if (!getDocumentMeta(docId)) {
-        setNotFound(true)
+        router.replace('/dashboard')
         return
       }
       const ids = getPageIds(docId)
@@ -384,10 +429,6 @@ export default function DocumentEditorPage() {
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [])
-
-  useEffect(() => {
-    if (notFound) router.replace('/dashboard')
-  }, [notFound, router])
 
   useEffect(() => {
     const remainingPageIds = pageIds.slice(1)
@@ -423,11 +464,6 @@ export default function DocumentEditorPage() {
       else window.clearTimeout(idleHandle)
     }
   }, [pageIds])
-
-  useEffect(() => {
-    const search = new URLSearchParams(window.location.search)
-    if (search.get('new') === '1') setShowStarterPicker(true)
-  }, [])
 
   // Bump "last updated" and expose local persistence feedback on any change
   // to the active page -- layout tree or any block's content.
@@ -1361,11 +1397,12 @@ export default function DocumentEditorPage() {
     const url = new URL(window.location.href)
     url.searchParams.delete('new')
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+    window.dispatchEvent(new Event(NEW_PROJECT_QUERY_CHANGE))
   }
 
   function handleStarterPickerChange(open: boolean) {
     if (applyingTemplate) return
-    setShowStarterPicker(open)
+    setStarterPickerOpen(open)
     if (!open) {
       setStarterError(null)
       clearNewProjectQuery()
@@ -1381,7 +1418,7 @@ export default function DocumentEditorPage() {
       const { doc, synced } = getYDoc(pageId)
       await synced
       seedRootFrame(doc, { rootProps: template.rootProps, children: template.children() })
-      setShowStarterPicker(false)
+      setStarterPickerOpen(false)
       clearNewProjectQuery()
     } catch (cause) {
       setStarterError(cause instanceof Error ? cause.message : 'Could not apply this starting layout.')

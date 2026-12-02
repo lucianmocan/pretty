@@ -157,7 +157,7 @@ export default function PrettyHomePage() {
         </main>
 
         <footer className={styles.footer}>
-          <p>Free and open source. No account needed.</p>
+          <p>Free and open source.</p>
           <div>
             <a href="https://github.com/lucianmocan/scripture" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href="https://github.com/lucianmocan/scripture/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0</a>

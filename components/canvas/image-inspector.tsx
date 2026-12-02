@@ -69,11 +69,9 @@ function ImageAdjustmentControl({
   onPreview: (value: number | null) => void
   onChange: (value: number) => void
 }) {
-  const [draftValue, setDraftValue] = useState(value)
-
-  useEffect(() => {
-    setDraftValue(value)
-  }, [value])
+  const [draft, setDraft] = useState({ value, draftValue: value })
+  if (draft.value !== value) setDraft({ value, draftValue: value })
+  const draftValue = draft.draftValue
 
   return (
     <div className="scripture-image-adjustment">
@@ -88,7 +86,7 @@ function ImageAdjustmentControl({
         value={[draftValue]}
         aria-label={label}
         onValueChange={([next]) => {
-          setDraftValue(next)
+          setDraft({ value, draftValue: next })
           onPreview(next)
         }}
         onValueCommit={([next]) => {

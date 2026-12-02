@@ -518,16 +518,11 @@ interface CustomizeDialogProps {
  * themes.ts, lib/presets/custom-chrome-styles.ts) and are picked up from
  * there by the Inspector's ThemeSwatchPicker / CustomChromeSection. */
 export function CustomizeDialog({ open, onOpenChange, initialTab = 'syntax' }: CustomizeDialogProps) {
-  const [tab, setTab] = useState<CustomizeTab>(initialTab)
-
-  // Jump to whichever tab the caller opened this for -- the theme picker's
-  // "+" and the chrome section's "+" target different tabs. Only re-synced
-  // on the open transition (not on every initialTab change), so manually
-  // switching tabs while the dialog is already open isn't fought.
-  useEffect(() => {
-    if (open) setTab(initialTab)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  const [tabState, setTabState] = useState({ open, tab: initialTab })
+  if (tabState.open !== open) {
+    setTabState({ open, tab: open ? initialTab : tabState.tab })
+  }
+  const tab = tabState.tab
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -544,7 +539,7 @@ export function CustomizeDialog({ open, onOpenChange, initialTab = 'syntax' }: C
           variant="outline"
           className="w-full"
           value={tab}
-          onValueChange={(v) => v && setTab(v as CustomizeTab)}
+          onValueChange={(v) => v && setTabState((current) => ({ ...current, tab: v as CustomizeTab }))}
         >
           <ToggleGroupItem value="syntax" className="flex-1">
             Syntax themes
