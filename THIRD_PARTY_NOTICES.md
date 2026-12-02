@@ -71,3 +71,8 @@ The landing page uses Instrument Serif in regular and italic Latin subsets
 distributed by Google Fonts. Copyright 2022 The Instrument Serif Project
 Authors. The font is distributed under the SIL Open Font License, version 1.1.
 [License text](./LICENSES/OFL-Instrument-Serif.txt) · [Upstream project](https://github.com/Instrument/instrument-serif)
+
+## Showcase photography
+
+- [Grapefruit, whole and split](https://commons.wikimedia.org/wiki/File:Grapefruit-Whole-%26-Split.jpg) by Evan-Amos. The photographer released it to the public domain. Pretty crops the grapefruit half and removes the white background for the Rindwave launch ad.
+- [Apollo 8’s Earthrise](https://science.nasa.gov/resource/apollo-8s-iconic-earthrise/) by Bill Anders, NASA. Pretty rotates and crops it for the Museum after hours example. [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)

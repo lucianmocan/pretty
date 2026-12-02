@@ -111,6 +111,20 @@ async function capturePage(
       : getComputedStyle(canvasRoot.querySelector<HTMLElement>('.scripture-card') ?? canvasRoot).backgroundColor,
     font: { preferredFormat: 'woff2' },
     fetch: { requestInit: { cache: 'force-cache' } },
+    // The image renderer does not carry -webkit-text-stroke through its
+    // computed-style whitelist. Inline it on the export clone so the SVG
+    // foreignObject keeps the can wordmark as bold as the editable canvas.
+    onCloneNode: (cloned) => {
+      if (!(cloned instanceof HTMLElement)) return
+      const wordmarks = cloned.querySelectorAll<HTMLElement>(
+        '.scripture-brand-wordmark .scripture-text-editor'
+      )
+      for (const wordmark of wordmarks) {
+        // If the SVG foreignObject cannot load Geist's variable font, permit
+        // the browser to synthesize the requested bold weight from its fallback.
+        wordmark.style.setProperty('font-synthesis', 'weight')
+      }
+    },
     // Installed fonts resolve in the live DOM but not in the SVG image used
     // by modern-screenshot. Add their faces to that isolated SVG only: putting
     // the rules in the document would override the same system families on

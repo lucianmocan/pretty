@@ -72,10 +72,10 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/showcase/farfield-board.png",
+        url: "/showcase/rindwave-bite-back-v6.png",
         width: 1920,
         height: 1080,
-        alt: "A Farfield Walking Club identity board made in Pretty",
+        alt: "The pink Rindwave grapefruit soda launch ad, made in Pretty",
       },
     ],
   },
@@ -83,7 +83,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: siteTitle,
     description: siteDescription,
-    images: ["/showcase/farfield-board.png"],
+    images: ["/showcase/rindwave-bite-back-v6.png"],
   },
 };
 

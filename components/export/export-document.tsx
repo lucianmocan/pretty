@@ -163,7 +163,11 @@ function renderNode(
       <div
         key={node.id}
         data-version-change={highlight}
-        className={['scripture-leaf', ...autoSizeClasses(node)].join(' ')}
+        className={[
+          'scripture-leaf',
+          node.id.endsWith(' can brand') && 'scripture-brand-wordmark',
+          ...autoSizeClasses(node),
+        ].filter(Boolean).join(' ')}
         style={{ ...outerBoxStyle(node), ...textBlockDecorationStyle(node), ...positionStyle }}
       >
         <div

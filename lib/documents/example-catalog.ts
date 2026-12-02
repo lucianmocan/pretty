@@ -1,35 +1,53 @@
+export const GRAPEFRUIT_CUTOUT = {
+  src: '/showcase/rindwave-grapefruit-cutout.webp',
+  width: 2000,
+  height: 1912,
+  alt: 'A cut pink grapefruit half',
+  credit: { name: 'Evan-Amos', url: 'https://commons.wikimedia.org/wiki/File:Grapefruit-Whole-%26-Split.jpg' },
+} as const
+
+export const MUSEUM_PHOTO = {
+  src: '/showcase/museum-earthrise.jpg',
+  width: 2400,
+  height: 1800,
+  alt: 'Earth rises above the Moon’s horizon during Apollo 8',
+  credit: { name: 'NASA / Bill Anders', url: 'https://science.nasa.gov/resource/apollo-8s-iconic-earthrise/' },
+} as const
+
+export type ExamplePhoto = typeof GRAPEFRUIT_CUTOUT | typeof MUSEUM_PHOTO
+
 export const EXAMPLE_PROJECTS = [
-  {
-    id: 'design-board',
-    label: 'Design board',
-    name: 'Farfield Walking Club',
-    description: 'Build an identity with type, color, and a poster.',
-    previews: [
-      { src: '/showcase/farfield-board.webp', label: 'Identity board', alt: 'A Farfield Walking Club identity board with three color swatches and an illustrated walking poster.' },
-      { src: '/showcase/farfield-poster.webp', label: 'Poster', alt: 'The Farfield poster reads Take the long way over a landscape of green hills.' },
-      { src: '/showcase/farfield-palette.webp', label: 'Palette', alt: 'Three large Farfield palette swatches show Pine green, Clay red, and Oat cream.' },
-    ],
-  },
   {
     id: 'presentation',
     label: 'Presentation',
-    name: 'A better creative kickoff',
-    description: 'Make a three-slide deck with one idea per slide.',
+    name: 'Museum after hours',
+    description: 'Pitch an evening of space history and stargazing in three slides.',
     previews: [
-      { src: '/showcase/kickoff-cover.webp', label: 'Cover', alt: 'The workshop cover slide reads Start with a better question.' },
-      { src: '/showcase/kickoff-agenda.webp', label: 'Agenda', alt: 'The agenda slide lists three activities for the first 15 minutes.' },
-      { src: '/showcase/kickoff-next-step.webp', label: 'Next step', alt: 'The final slide asks the team to leave with one thing to try and agree on who will own it.' },
+      { src: '/showcase/museum-cover.webp', label: 'Cover', alt: 'The cobalt Museum after hours cover pairs the title with Apollo 8’s Earthrise photograph.', credit: MUSEUM_PHOTO.credit },
+      { src: '/showcase/museum-schedule.webp', label: 'Schedule', alt: 'A pale blue slide lists the Apollo gallery, a curator talk, and stargazing.' },
+      { src: '/showcase/museum-pilot.webp', label: 'Pilot', alt: 'A gold slide proposes testing the event on one Friday with 120 tickets.' },
+    ],
+  },
+  {
+    id: 'design-board',
+    label: 'Design board',
+    name: 'Rindwave Grapefruit Soda',
+    description: 'Design the packaging and launch ads for a fictional soda.',
+    previews: [
+      { src: '/showcase/rindwave-bite-back-v6.webp', label: 'Launch ad', alt: 'A hot-pink soda ad reads Bite Back beside a lime-green Rindwave can and a photographed grapefruit half.', credit: GRAPEFRUIT_CUTOUT.credit },
+      { src: '/showcase/rindwave-citrus-lineup-v11.webp', label: 'Packaging', alt: 'Three acid-green, orange, and yuzu Rindwave cans form a citrus color lineup.' },
+      { src: '/showcase/rindwave-five-thirty-v10.webp', label: 'Sour Hour ad', alt: 'A golden Rindwave ad pairs a can with an editable illustration of sparkling pink soda and ice beneath the 5:30 feeling headline.' },
     ],
   },
   {
     id: 'code-walkthrough',
     label: 'Code walkthrough',
-    name: 'One request beats a loop',
-    description: 'Show the problem, the change, and what it buys you.',
+    name: 'Probe counts in sorted arrays',
+    description: 'Compare two search algorithms in a reproducible three-slide study.',
     previews: [
-      { src: '/showcase/code-before.webp', label: 'Before', alt: 'The original TypeScript loop requests each profile separately.' },
-      { src: '/showcase/code-after.webp', label: 'After', alt: 'The revised TypeScript fetches all profiles in one highlighted batch request.' },
-      { src: '/showcase/code-result.webp', label: 'Result', alt: 'The loop goes from N requests to one, and a TypeScript line looks up a result locally.' },
+      { src: '/showcase/array-probes-question.webp', label: 'Question', alt: 'The study asks how many array entries a search reads and shows a numbered TypeScript linear scan as a baseline.' },
+      { src: '/showcase/array-probes-method.webp', label: 'Method', alt: 'The method shows the binary search implementation and highlights its single midpoint read per iteration.' },
+      { src: '/showcase/array-probes-result.webp', label: 'Result', alt: 'A result table shows 1,024 worst-case probes for linear search and 11 for binary search on 1,024 keys. The script used to reproduce the table appears beside it.' },
     ],
   },
 ] as const

@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import localFont from 'next/font/local'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -11,16 +10,8 @@ import { Button } from '@/components/ui/button'
 import { PendingRouteLoading } from '@/components/layout/route-loading'
 import { setAppTheme, useAppTheme } from '@/lib/app-preferences'
 import { createDocument } from '@/lib/documents/manifest'
-import { EXAMPLE_PROJECTS, type ExampleProjectId } from '@/lib/documents/example-catalog'
+import { EXAMPLE_PROJECTS, GRAPEFRUIT_CUTOUT, type ExampleProjectId } from '@/lib/documents/example-catalog'
 import styles from './landing.module.css'
-
-const display = localFont({
-  src: [
-    { path: './fonts/instrument-serif-regular-latin.woff2', weight: '400', style: 'normal' },
-    { path: './fonts/instrument-serif-italic-latin.woff2', weight: '400', style: 'italic' },
-  ],
-  variable: '--landing-display-font',
-})
 
 export default function PrettyHomePage() {
   const router = useRouter()
@@ -59,7 +50,7 @@ export default function PrettyHomePage() {
   }
 
   return (
-    <div className={`${styles.page} ${display.variable}`}>
+    <div className={styles.page}>
       <div className={styles.container}>
         <header className={styles.header}>
           <Link href="/" className={styles.wordmark} aria-label="Pretty home">Pretty</Link>
@@ -111,8 +102,15 @@ export default function PrettyHomePage() {
                             loading={index === 0 ? 'eager' : 'lazy'}
                             fetchPriority={index === 0 && previewIndex === 0 ? 'high' : undefined}
                           />
-                          <span>{preview.label}<MoveUpRight aria-hidden="true" /></span>
                         </a>
+                        <div className={styles.previewCaption}>
+                          <span>{preview.label}<MoveUpRight aria-hidden="true" /></span>
+                          {'credit' in preview && (
+                            <a href={preview.credit.url} target="_blank" rel="noopener noreferrer" aria-label={`${preview.credit.name} source for ${preview.label}`}>
+                              {preview.credit.name}
+                            </a>
+                          )}
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -141,15 +139,20 @@ export default function PrettyHomePage() {
                 <li><strong>Share the result.</strong> Export a PNG or a multi-page PDF.</li>
               </ul>
             </div>
-            <Image
-              src="/showcase/pretty-workspace.jpg"
-              width={2880}
-              height={1800}
-              quality={90}
-              sizes="(max-width: 850px) 92vw, (max-width: 1280px) 55vw, 700px"
-              alt="The Pretty workspace with the Farfield board on the canvas, layers on the left, and editing controls on the right."
-              className={styles.workspace}
-            />
+            <figure>
+              <Image
+                src="/showcase/rindwave-bite-back-v6-editor.jpg"
+                width={2880}
+                height={1800}
+                quality={90}
+                sizes="(max-width: 850px) 92vw, (max-width: 1280px) 55vw, 700px"
+                alt="The Pretty workspace with the Rindwave launch ad on the canvas, layers on the left, and editing controls on the right."
+                className={styles.workspace}
+              />
+              <figcaption className={styles.workspaceCredit}>
+                <a href={GRAPEFRUIT_CUTOUT.credit.url} target="_blank" rel="noopener noreferrer">{GRAPEFRUIT_CUTOUT.credit.name}</a>
+              </figcaption>
+            </figure>
           </section>
         </main>
 
